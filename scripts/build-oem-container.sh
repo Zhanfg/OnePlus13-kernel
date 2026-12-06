@@ -1,19 +1,33 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Pin the manifest to this build-control checkout, not the moving main ref.
+control_sha="$(git -C "$root" rev-parse --verify HEAD^{commit})"
+manifest=manifests/oem-container-pinned.xml
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
 test ! -e .repo
-repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b main -m manifests/oem-container-pinned.xml
-cmp "$root/manifests/oem-container-pinned.xml" .repo/manifests/manifests/oem-container-pinned.xml
+printf '%s\n' "$control_sha" > "$e/control.sha"
+repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b "$control_sha" -m "$manifest"
+verify_manifest() {
+  local observed_sha
+  observed_sha="$(git -C .repo/manifests rev-parse --verify HEAD^{commit})"
+  if [[ "$observed_sha" != "$control_sha" ]]; then
+    printf 'Manifest commit mismatch: expected %s, got %s\n' "$control_sha" "$observed_sha" >&2
+    return 1
+  fi
+  cmp "$root/$manifest" ".repo/manifests/$manifest"
+}
+verify_manifest
 for attempt in 1 2 3; do
   if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --retry-fetches=2 -j4 2>&1 | tee -a "$e/sync.log"; then break; fi
   if [[ "$attempt" == 3 ]]; then exit 1; fi
   sleep "$((attempt * 15))"
 done
+verify_manifest
 repo manifest -r -o "$e/resolved.xml"
-python3 - "$root/manifests/oem-container-pinned.xml" "$e/resolved.xml" <<'CHECK'
+python3 - "$root/$manifest" "$e/resolved.xml" <<'CHECK'
 import sys, xml.etree.ElementTree as E
 def projects(p):
     return {(x.get('path',x.get('name')),x.get('name')):x.get('revision') for x in E.parse(p).findall('project')}
