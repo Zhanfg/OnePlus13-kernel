@@ -2,6 +2,10 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/upstream.lock"
+if [[ -e "$root/audit-src/.git" || -e "$root/evidence/result.txt" ]]; then
+  echo 'Use a fresh audit workspace; existing evidence is not overwritten.' >&2
+  exit 2
+fi
 mkdir -p "$root/evidence" "$root/audit-src"
 e="$root/evidence"
 cd "$root/audit-src"
@@ -9,7 +13,12 @@ git init -q
 git config user.name 'Fusion audit'
 git config user.email 'fusion-audit@users.noreply.github.com'
 fetch() {
-  git fetch --no-tags --depth=1 "$1" "$2"
+  local attempt
+  for attempt in 1 2 3; do
+    if git fetch --no-tags --depth=1 "$1" "$2"; then break; fi
+    if [[ "$attempt" == 3 ]]; then return 1; fi
+    sleep "$((attempt * 5))"
+  done
   test "$(git rev-parse FETCH_HEAD)" = "$2"
   git update-ref "refs/audit/$3" FETCH_HEAD
 }

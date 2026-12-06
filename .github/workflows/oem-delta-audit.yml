@@ -1,7 +1,5 @@
 name: Fusion V3 OEM baseline delta audit
 on:
-  push:
-    branches: [integration/fusion-v3-oem-refresh]
   workflow_dispatch:
 permissions:
   contents: read
