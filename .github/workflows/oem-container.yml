@@ -1,12 +1,24 @@
 name: Fusion Kernel OEM container candidate
+run-name: OEM ${{ inputs.profile || 'candidate' }} @ ${{ github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Build the Fusion candidate or official OnePlus source control
+        type: choice
+        options:
+          - candidate
+          - official-control
+        default: candidate
+        required: true
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 330
+    env:
+      OEM_BUILD_PROFILE: ${{ inputs.profile || 'candidate' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,7 +40,7 @@ jobs:
           mkdir -p evidence
           df -h | tee evidence/runner-disk.txt
       - name: Sync pinned OEM source (shallow)
-        run: python3 scripts/disk-guard.py --evidence evidence -- bash scripts/build-oem-container.sh sync
+        run: python3 scripts/disk-guard.py --evidence evidence -- bash scripts/build-oem-container.sh sync "$OEM_BUILD_PROFILE"
       - name: Preserve sync evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -37,10 +49,10 @@ jobs:
           path: evidence/
           if-no-files-found: warn
           retention-days: 14
-      - name: Build complete OEM candidate
+      - name: Build complete OEM source
         env:
           CCACHE_DISABLE: "1"
-        run: python3 scripts/disk-guard.py --evidence evidence -- bash scripts/build-oem-container.sh build
+        run: python3 scripts/disk-guard.py --evidence evidence -- bash scripts/build-oem-container.sh build "$OEM_BUILD_PROFILE"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

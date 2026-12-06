@@ -3,7 +3,18 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Pin the manifest to this build-control checkout, not the moving main ref.
 control_sha="$(git -C "$root" rev-parse --verify HEAD^{commit})"
-manifest=manifests/oem-container-pinned.xml
+profile="${2:-candidate}"
+case "$profile" in
+  candidate)
+    manifest=manifests/oem-container-pinned.xml
+    common_sha=a7d1856aea470876f0d6d2262c58279fc055e39f
+    ;;
+  official-control)
+    manifest=manifests/oem-official-control-pinned.xml
+    common_sha=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
+    ;;
+  *) printf 'Unknown OEM profile: %s\n' "$profile" >&2; exit 2;;
+esac
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
@@ -12,6 +23,7 @@ case "$phase" in sync|build|all) ;; *) exit 2;; esac
 if [[ "$phase" != build ]]; then
 test ! -e .repo
 printf '%s\n' "$control_sha" > "$e/control.sha"
+printf '%s\n' "$profile" > "$e/build-profile.txt"
 repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b "$control_sha" -m "$manifest" --depth=1
 fi
 verify_manifest() {
@@ -36,7 +48,7 @@ repo manifest -r -o "$e/resolved.xml"
 python3 "$root/scripts/verify-resolved-manifest.py" "$root/$manifest" "$e/resolved.xml"
 common="$PWD/kernel_platform/common"
 msm="$PWD/kernel_platform/msm-kernel"
-test "$(git -C "$common" rev-parse HEAD)" = a7d1856aea470876f0d6d2262c58279fc055e39f
+test "$(git -C "$common" rev-parse HEAD)" = "$common_sha"
 test "$(git -C "$msm" rev-parse HEAD)" = 6028f47faddaa27700f8dd3a1d83906ea8f27170
 if [[ "$phase" == sync ]]; then
   printf '%s\n' "$control_sha" > "$e/sync.ok"
@@ -44,23 +56,26 @@ if [[ "$phase" == sync ]]; then
 fi
 if [[ "$phase" == build ]]; then
   test "$(cat "$e/sync.ok")" = "$control_sha"
+  test "$(cat "$e/build-profile.txt")" = "$profile"
 fi
 for p in "$common" "$msm"; do
   if ! git -C "$p" tag --points-at HEAD | grep -q '^abogki'; then
     git -C "$p" tag -f abogki500782043 HEAD
   fi
 done
-# The pinned vendor wrapper overlays common headers with symlinks. Its
-# sorttable.c needs the vendor template, which this common pin no longer has.
-builder="$msm/build_with_bazel.py"
-test "$(git hash-object "$builder")" = cf8cf4f8505d15ffd9108a8d2bc3093cbf4d58bb
-test "$(git hash-object "$msm/scripts/sorttable.h")" = a7c5445baf0027b720ee2df6b7e1799faea8eaa8
-test ! -e "$common/scripts/sorttable.h" && test ! -L "$common/scripts/sorttable.h"
-git -C "$msm" apply --check "$root/patches/oem-keep-vendor-sorttable-header.patch"
-git -C "$msm" apply "$root/patches/oem-keep-vendor-sorttable-header.patch"
-audit_builder="$(git hash-object "$builder")"
-test "$audit_builder" = 2aefe15f1ff1ebb2ef0b1145aedb0c6ed34ead54
-printf '%s\n' "$audit_builder" > "$e/oem-builder.blob"
+if [[ "$profile" == candidate ]]; then
+  # The pinned vendor wrapper overlays common headers with symlinks. Its
+  # sorttable.c needs the vendor template, which this common pin no longer has.
+  builder="$msm/build_with_bazel.py"
+  test "$(git hash-object "$builder")" = cf8cf4f8505d15ffd9108a8d2bc3093cbf4d58bb
+  test "$(git hash-object "$msm/scripts/sorttable.h")" = a7c5445baf0027b720ee2df6b7e1799faea8eaa8
+  test ! -e "$common/scripts/sorttable.h" && test ! -L "$common/scripts/sorttable.h"
+  git -C "$msm" apply --check "$root/patches/oem-keep-vendor-sorttable-header.patch"
+  git -C "$msm" apply "$root/patches/oem-keep-vendor-sorttable-header.patch"
+  audit_builder="$(git hash-object "$builder")"
+  test "$audit_builder" = 2aefe15f1ff1ebb2ef0b1145aedb0c6ed34ead54
+  printf '%s\n' "$audit_builder" > "$e/oem-builder.blob"
+fi
 ./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
 image=''
 for p in "$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/Image" "$PWD/out/dist/Image"; do
@@ -69,7 +84,13 @@ done
 test -n "$image"
 sha256sum "$image" > "$e/Image.sha256"
 bash "$common/scripts/extract-ikconfig" "$image" > "$e/final.config"
-python3 - "$root/configs/container-vm.required" "$e/final.config" <<'CHECK'
+requirements="$root/configs/container-vm.required"
+if [[ "$profile" == official-control ]]; then
+  # Official source is a comparison, not a feature candidate.
+  printf '%s\n' 'CONFIG_ARM64_4K_PAGES=y' > "$e/official-required.config"
+  requirements="$e/official-required.config"
+fi
+python3 - "$requirements" "$e/final.config" <<'CHECK'
 import sys
 expected=set(open(sys.argv[1]).read().splitlines())
 actual=set(open(sys.argv[2]).read().splitlines())
@@ -80,4 +101,4 @@ if missing:
 print('All requested options found in Image IKCONFIG.')
 CHECK
 find "$PWD/out" "$PWD/kernel_platform/out" -type f \( -name Module.symvers -o -name modules.load -o -name modules.order \) -print 2>/dev/null | sort > "$e/module-artifacts.txt" || true
-printf 'Candidate only; no KMI or device acceptance. Do not flash.\n' > "$e/DO_NOT_FLASH.txt"
+printf '%s build only; no KMI or device acceptance. Do not flash.\n' "$profile" > "$e/DO_NOT_FLASH.txt"
