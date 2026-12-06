@@ -50,6 +50,17 @@ for p in "$common" "$msm"; do
     git -C "$p" tag -f abogki500782043 HEAD
   fi
 done
+# The pinned vendor wrapper overlays common headers with symlinks. Its
+# sorttable.c needs the vendor template, which this common pin no longer has.
+builder="$msm/build_with_bazel.py"
+test "$(git hash-object "$builder")" = cf8cf4f8505d15ffd9108a8d2bc3093cbf4d58bb
+test "$(git hash-object "$msm/scripts/sorttable.h")" = a7c5445baf0027b720ee2df6b7e1799faea8eaa8
+test ! -e "$common/scripts/sorttable.h" && test ! -L "$common/scripts/sorttable.h"
+git -C "$msm" apply --check "$root/patches/oem-keep-vendor-sorttable-header.patch"
+git -C "$msm" apply "$root/patches/oem-keep-vendor-sorttable-header.patch"
+audit_builder="$(git hash-object "$builder")"
+test "$audit_builder" = 2aefe15f1ff1ebb2ef0b1145aedb0c6ed34ead54
+printf '%s\n' "$audit_builder" > "$e/oem-builder.blob"
 ./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
 image=''
 for p in "$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/Image" "$PWD/out/dist/Image"; do

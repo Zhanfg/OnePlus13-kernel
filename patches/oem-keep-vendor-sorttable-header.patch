@@ -1,0 +1,18 @@
+diff --git a/build_with_bazel.py b/build_with_bazel.py
+--- a/build_with_bazel.py
++++ b/build_with_bazel.py
+@@ -409,7 +409,14 @@
+                         f=f.strip()
+                         common_f = os.path.join(common_d, f)
+                         msm_f = os.path.join(msm_d, f)
++                        # The vendor sorttable.c still includes its private template.
++                        # ACK folded that template into common/scripts/sorttable.c.
++                        if f == "scripts/sorttable.h" and not os.path.exists(common_f):
++                            if not os.path.isfile(msm_f) or os.path.islink(msm_f):
++                                raise FileNotFoundError(msm_f)
++                            logging.info("Retaining the paired vendor sorttable header")
++                            continue
+                         if os.path.exists(msm_f):
+                             os.remove(msm_f)
+                         os.symlink(common_f, msm_f)
+                 gki_f.close()
