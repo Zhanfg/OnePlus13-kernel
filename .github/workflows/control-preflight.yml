@@ -12,4 +12,4 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - run: python3 tests/test_audit.py
+      - run: python3 -m unittest discover -s tests
