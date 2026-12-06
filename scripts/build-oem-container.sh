@@ -33,12 +33,7 @@ done
 fi
 verify_manifest
 repo manifest -r -o "$e/resolved.xml"
-python3 - "$root/$manifest" "$e/resolved.xml" <<'CHECK'
-import sys, xml.etree.ElementTree as E
-def projects(p):
-    return {(x.get('path',x.get('name')),x.get('name')):x.get('revision') for x in E.parse(p).findall('project')}
-assert projects(sys.argv[1]) == projects(sys.argv[2]), 'pinned source mismatch'
-CHECK
+python3 "$root/scripts/verify-resolved-manifest.py" "$root/$manifest" "$e/resolved.xml"
 common="$PWD/kernel_platform/common"
 msm="$PWD/kernel_platform/msm-kernel"
 test "$(git -C "$common" rev-parse HEAD)" = d5185700cdb8b82ca43f3609ebea46e029940e3d

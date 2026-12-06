@@ -16,7 +16,7 @@ class ManifestGate(unittest.TestCase):
     def run_fixture(self, mode):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for path in (MANIFEST, SCRIPT):
+            for path in (MANIFEST, SCRIPT, Path('scripts/verify-resolved-manifest.py')):
                 (root / path).parent.mkdir(exist_ok=True)
                 shutil.copyfile(ROOT / path, root / path)
 
