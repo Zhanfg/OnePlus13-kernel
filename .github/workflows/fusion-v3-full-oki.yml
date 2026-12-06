@@ -1,0 +1,56 @@
+name: Fusion V3 official OKI phase 1
+on:
+  push:
+    branches: [integration/fusion-v3-fullstack]
+    paths:
+      - '.github/workflows/fusion-v3-full-oki.yml'
+      - 'scripts/build_fusion_v3_p1.sh'
+      - 'scripts/verify_fusion_v3_p1.py'
+      - 'configs/fusion-v3-p1.*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fusion-v3-oki
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        mode: [baseline, candidate]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare hosted runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get clean
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison build-essential ca-certificates ccache cmake cpio curl file flex git jq libelf-dev libncurses-dev libssl-dev lz4 lzip python3 rsync unzip zip zlib1g-dev zstd gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          mkdir -p "$HOME/bin"
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          df -h
+          git config --global user.name 'Fusion V3 CI'
+          git config --global user.email 'fusion-ci@users.noreply.github.com'
+      - name: Validate phase 1 gate
+        run: |
+          bash -n scripts/build_fusion_v3_p1.sh
+          python3 -m py_compile scripts/verify_fusion_v3_p1.py
+          python3 scripts/verify_fusion_v3_p1.py configs/fusion-v3-p1.fragment configs/fusion-v3-p1.fragment --report /tmp/fixture.json
+      - name: Full pinned OKI build
+        env:
+          OKI_WORKSPACE: ${{ github.workspace }}/oki
+          EVIDENCE_DIR: ${{ github.workspace }}/evidence
+        run: bash scripts/build_fusion_v3_p1.sh "${{ matrix.mode }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fusion-v3-${{ matrix.mode }}-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
