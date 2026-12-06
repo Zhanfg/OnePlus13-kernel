@@ -1,4 +1,4 @@
-name: Fusion V3 OEM baseline delta audit
+name: Fusion Kernel OEM baseline delta audit
 on:
   workflow_dispatch:
 permissions:

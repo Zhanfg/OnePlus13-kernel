@@ -1,4 +1,4 @@
-CANDIDATE_REPO=https://github.com/Zhanfg/Fusion-V3-Kernel.git
+CANDIDATE_REPO=https://github.com/Zhanfg/Fusion-Kernel.git
 CANDIDATE=7c4d3772a8db0a7ba1f010ffe87fa9e5cfbd237b
 ACK_REPO=https://android.googlesource.com/kernel/common
 ACK_OLD=712c2cd5cdc1c35470b3142e46622c0a8decc7c4

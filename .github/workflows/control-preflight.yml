@@ -1,4 +1,4 @@
-name: Fusion V3 control preflight
+name: Fusion Kernel control preflight
 on:
   push:
     branches: [main]

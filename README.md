@@ -1,6 +1,6 @@
-# Fusion V3 OEM refresh
+# Fusion Kernel OEM refresh
 
-Source fork: https://github.com/Zhanfg/Fusion-V3-Kernel/tree/fusion-v3/oem-6.6.144-candidate
+Source fork: https://github.com/Zhanfg/Fusion-Kernel/tree/fusion-v3/oem-6.6.144-candidate
 Pinned OnePlusOSS-derived palazik 6.6.144. Old self-developed source and pure ACK are not device baselines.
 First audit missing official changes and ACK LTS delta (6.6.144 -> 6.6.163); trial apply in CI without commits or automatic conflict resolution. Exact source locks in upstream.lock.
 Official comparison is not a patch to blindly cherry-pick. Four official commits since shared ancestor include F2FS, ABI, vendor hooks, UFS, CFI, and large January 2026 GKI sync. Latest official commit alone has 79,062 changed lines per API stats. Reconcile vendor-specific changes independently.
@@ -10,3 +10,7 @@ Next: inspect audit output; resolve per subsystem, establish complete fresh OneP
 ## Branch policy
 
 Main is the current control plane. See [branch inventory](BRANCHES.md) for archived releases, open PRs, duplicate references and earlier methods. Full audit is manually dispatched; lightweight preflight runs on main. No source build is represented as stable.
+
+## Version
+
+Current development version: **0.1.0-dev**. No release. See [VERSIONING.md](VERSIONING.md).
