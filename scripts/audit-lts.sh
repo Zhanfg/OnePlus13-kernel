@@ -2,6 +2,8 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/upstream.lock"
+review_ice="${REVIEW_ICE:-0}"
+[[ "$review_ice" == 0 || "$review_ice" == 1 ]] || exit 2
 if [[ -e "$root/audit-src/.git" || -e "$root/evidence/result.txt" ]]; then
   echo 'Use a fresh audit workspace; existing evidence is not overwritten.' >&2
   exit 2
@@ -54,7 +56,15 @@ printf 'apply_exit=%s
 conflict_files=%s
 ' "$rc" "$(wc -l < "$e/conflicts.txt")" | tee "$e/result.txt"
 cp "$root/upstream.lock" "$e/"
-if (( rc != 0 )); then exit 1; fi
+if (( rc != 0 )); then
+  [[ "$review_ice" == 1 ]] || exit 1
+  # Explicit opt-in; original failing evidence remains intact.
+  python3 "$root/scripts/resolve-ice-audit.py" | tee "$e/ice-resolution.log"
+  git diff --name-only --diff-filter=U > "$e/post-resolution-conflicts.txt"
+  test ! -s "$e/post-resolution-conflicts.txt"
+  git diff --cached --stat > "$e/post-resolution.stat"
+  printf 'reviewed_ice_trial=1\n' >> "$e/result.txt"
+fi
 git diff --cached --check > "$e/diff-check.txt"
 printf 'Trial applied; not committed, not compiled, not boot-verified.
 ' >> "$e/result.txt"

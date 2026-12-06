@@ -1,6 +1,11 @@
 name: Fusion Kernel OEM baseline delta audit
 on:
   workflow_dispatch:
+    inputs:
+      review_ice:
+        description: Trial reviewed ICE hunk (pinned blobs only)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -14,6 +19,8 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
           df -h
       - name: Audit OEM and ACK LTS delta without committing
+        env:
+          REVIEW_ICE: ${{ inputs.review_ice && '1' || '0' }}
         run: bash scripts/audit-lts.sh
       - uses: actions/upload-artifact@v4
         if: always()
