@@ -7,9 +7,13 @@ manifest=manifests/oem-container-pinned.xml
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
+phase="${1:-all}"
+case "$phase" in sync|build|all) ;; *) exit 2;; esac
+if [[ "$phase" != build ]]; then
 test ! -e .repo
 printf '%s\n' "$control_sha" > "$e/control.sha"
-repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b "$control_sha" -m "$manifest"
+repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b "$control_sha" -m "$manifest" --depth=1
+fi
 verify_manifest() {
   local observed_sha
   observed_sha="$(git -C .repo/manifests rev-parse --verify HEAD^{commit})"
@@ -20,11 +24,13 @@ verify_manifest() {
   cmp "$root/$manifest" ".repo/manifests/$manifest"
 }
 verify_manifest
+if [[ "$phase" != build ]]; then
 for attempt in 1 2 3; do
-  if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --retry-fetches=2 -j4 2>&1 | tee -a "$e/sync.log"; then break; fi
+  if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --retry-fetches=2 -j2 2>&1 | tee -a "$e/sync.log"; then break; fi
   if [[ "$attempt" == 3 ]]; then exit 1; fi
   sleep "$((attempt * 15))"
 done
+fi
 verify_manifest
 repo manifest -r -o "$e/resolved.xml"
 python3 - "$root/$manifest" "$e/resolved.xml" <<'CHECK'
@@ -37,6 +43,13 @@ common="$PWD/kernel_platform/common"
 msm="$PWD/kernel_platform/msm-kernel"
 test "$(git -C "$common" rev-parse HEAD)" = d5185700cdb8b82ca43f3609ebea46e029940e3d
 test "$(git -C "$msm" rev-parse HEAD)" = 6028f47faddaa27700f8dd3a1d83906ea8f27170
+if [[ "$phase" == sync ]]; then
+  printf '%s\n' "$control_sha" > "$e/sync.ok"
+  exit 0
+fi
+if [[ "$phase" == build ]]; then
+  test "$(cat "$e/sync.ok")" = "$control_sha"
+fi
 for p in "$common" "$msm"; do
   if ! git -C "$p" tag --points-at HEAD | grep -q '^abogki'; then
     git -C "$p" tag -f abogki500782043 HEAD
