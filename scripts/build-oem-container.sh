@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+e="$root/evidence"
+mkdir -p "$e" "$root/oki"
+cd "$root/oki"
+test ! -e .repo
+repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b main -m manifests/oem-container-pinned.xml
+cmp "$root/manifests/oem-container-pinned.xml" .repo/manifests/manifests/oem-container-pinned.xml
+for attempt in 1 2 3; do
+  if repo sync -c --no-clone-bundle --no-tags --optimized-fetch --retry-fetches=2 -j4 2>&1 | tee -a "$e/sync.log"; then break; fi
+  if [[ "$attempt" == 3 ]]; then exit 1; fi
+  sleep "$((attempt * 15))"
+done
+repo manifest -r -o "$e/resolved.xml"
+python3 - "$root/manifests/oem-container-pinned.xml" "$e/resolved.xml" <<'CHECK'
+import sys, xml.etree.ElementTree as E
+def projects(p):
+    return {(x.get('path',x.get('name')),x.get('name')):x.get('revision') for x in E.parse(p).findall('project')}
+assert projects(sys.argv[1]) == projects(sys.argv[2]), 'pinned source mismatch'
+CHECK
+common="$PWD/kernel_platform/common"
+msm="$PWD/kernel_platform/msm-kernel"
+test "$(git -C "$common" rev-parse HEAD)" = d5185700cdb8b82ca43f3609ebea46e029940e3d
+test "$(git -C "$msm" rev-parse HEAD)" = 6028f47faddaa27700f8dd3a1d83906ea8f27170
+for p in "$common" "$msm"; do
+  if ! git -C "$p" tag --points-at HEAD | grep -q '^abogki'; then
+    git -C "$p" tag -f abogki500782043 HEAD
+  fi
+done
+./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
+image=''
+for p in "$PWD/out/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/Image"; do
+  if [[ -s "$p" ]]; then image="$p"; break; fi
+done
+test -n "$image"
+sha256sum "$image" > "$e/Image.sha256"
+bash "$common/scripts/extract-ikconfig" "$image" > "$e/final.config"
+python3 - "$root/configs/container-vm.required" "$e/final.config" <<'CHECK'
+import sys
+expected=set(open(sys.argv[1]).read().splitlines())
+actual=set(open(sys.argv[2]).read().splitlines())
+missing=sorted(expected-actual)
+if missing:
+    print('Final image missing:',*missing,sep='\n')
+    sys.exit(1)
+print('All requested options found in Image IKCONFIG.')
+CHECK
+find "$PWD/out" "$PWD/kernel_platform/out" -type f \( -name Module.symvers -o -name modules.load -o -name modules.order \) -print 2>/dev/null | sort > "$e/module-artifacts.txt" || true
+printf 'Candidate only; no KMI or device acceptance. Do not flash.\n' > "$e/DO_NOT_FLASH.txt"

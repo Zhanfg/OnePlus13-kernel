@@ -12,16 +12,23 @@ cd "$root/audit-src"
 git init -q
 git config user.name 'Fusion audit'
 git config user.email 'fusion-audit@users.noreply.github.com'
+# Each remote gets its own shallow boundary file. The audit repository
+# borrows immutable objects and never fetches from multiple remotes itself.
+mkdir -p "$root/audit-objects"
 fetch() {
-  local attempt
+  local attempt slot="$root/audit-objects/$3"
+  mkdir -p "$slot"
+  git -C "$slot" init -q --bare
   for attempt in 1 2 3; do
-    if git fetch --no-tags --depth=1 "$1" "$2"; then break; fi
+    if git -C "$slot" fetch --no-tags --depth=1 "$1" "$2"; then break; fi
     if [[ "$attempt" == 3 ]]; then return 1; fi
     sleep "$((attempt * 5))"
   done
-  test "$(git rev-parse FETCH_HEAD)" = "$2"
-  git update-ref "refs/audit/$3" FETCH_HEAD
+  test "$(git -C "$slot" rev-parse FETCH_HEAD)" = "$2"
+  printf '%s\n' "$slot/objects" >> .git/objects/info/alternates
+  git update-ref "refs/audit/$3" "$2"
 }
+
 fetch "$CANDIDATE_REPO" "$CANDIDATE" candidate
 fetch "$ACK_REPO" "$ACK_OLD" ack-old
 fetch "$ACK_REPO" "$ACK_NEW" ack-new
