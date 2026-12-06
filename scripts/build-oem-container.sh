@@ -5,7 +5,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 control_sha="$(git -C "$root" rev-parse --verify HEAD^{commit})"
 profile="${2:-candidate}"
 case "$profile" in
-  candidate)
+  candidate|candidate-common)
     manifest=manifests/oem-container-pinned.xml
     common_sha=a7d1856aea470876f0d6d2262c58279fc055e39f
     ;;
@@ -76,12 +76,19 @@ if [[ "$profile" == candidate ]]; then
   test "$audit_builder" = 2aefe15f1ff1ebb2ef0b1145aedb0c6ed34ead54
   printf '%s\n' "$audit_builder" > "$e/oem-builder.blob"
 fi
-./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
-image=''
-for p in "$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/Image" "$PWD/out/dist/Image"; do
-  if [[ -s "$p" ]]; then image="$p"; break; fi
-done
-test -n "$image"
+if [[ "$profile" == candidate-common ]]; then
+  # Compile the same common commit in isolation; never enter the OEM header overlay.
+  (
+    cd "$PWD/kernel_platform"
+    bash "$root/scripts/build-candidate-common.sh" "$e" "$PWD/../bazel-cache"
+  ) 2>&1 | tee "$e/build.log"
+  image="$(cat "$e/common-image.path")"
+else
+  ./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
+  # This is the vendor wrapper's explicit sun perf 4K dist, never dist16k.
+  image="$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image"
+fi
+test -s "$image"
 sha256sum "$image" > "$e/Image.sha256"
 bash "$common/scripts/extract-ikconfig" "$image" > "$e/final.config"
 requirements="$root/configs/container-vm.required"
@@ -101,4 +108,16 @@ if missing:
 print('All requested options found in Image IKCONFIG.')
 CHECK
 find "$PWD/out" "$PWD/kernel_platform/out" -type f \( -name Module.symvers -o -name modules.load -o -name modules.order \) -print 2>/dev/null | sort > "$e/module-artifacts.txt" || true
+# Retain only text evidence, never an Image, vmlinux, boot package or vendor module.
+if [[ "$profile" != candidate-common ]]; then
+  dist="$(dirname "$image")"
+  for f in Module.symvers modules.load; do
+    if [[ -s "$dist/$f" ]]; then
+      cp -- "$dist/$f" "$e/$f"
+    fi
+  done
+fi
+if [[ -s "$e/Module.symvers" ]]; then
+  (cd "$e" && sha256sum Module.symvers > Module.symvers.sha256)
+fi
 printf '%s build only; no KMI or device acceptance. Do not flash.\n' "$profile" > "$e/DO_NOT_FLASH.txt"

@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Build the Fusion candidate or official OnePlus source control
+        description: Build the mixed candidate, isolated common, or official control
         type: choice
         options:
           - candidate
           - official-control
+          - candidate-common
         default: candidate
         required: true
 permissions:
