@@ -36,7 +36,7 @@ repo manifest -r -o "$e/resolved.xml"
 python3 "$root/scripts/verify-resolved-manifest.py" "$root/$manifest" "$e/resolved.xml"
 common="$PWD/kernel_platform/common"
 msm="$PWD/kernel_platform/msm-kernel"
-test "$(git -C "$common" rev-parse HEAD)" = d5185700cdb8b82ca43f3609ebea46e029940e3d
+test "$(git -C "$common" rev-parse HEAD)" = a7d1856aea470876f0d6d2262c58279fc055e39f
 test "$(git -C "$msm" rev-parse HEAD)" = 6028f47faddaa27700f8dd3a1d83906ea8f27170
 if [[ "$phase" == sync ]]; then
   printf '%s\n' "$control_sha" > "$e/sync.ok"
@@ -52,7 +52,7 @@ for p in "$common" "$msm"; do
 done
 ./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
 image=''
-for p in "$PWD/out/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/Image"; do
+for p in "$PWD/kernel_platform/out/msm-kernel-sun-perf/dist/Image" "$PWD/kernel_platform/out/msm-kernel-sun-perf/Image" "$PWD/out/dist/Image"; do
   if [[ -s "$p" ]]; then image="$p"; break; fi
 done
 test -n "$image"
