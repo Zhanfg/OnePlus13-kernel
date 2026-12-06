@@ -1,6 +1,0 @@
-# Exact official 6.6.118 OKI baseline; not yet ColorOS 17 firmware verified.
-BASE_COMMON=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
-BASE_MSM=6028f47faddaa27700f8dd3a1d83906ea8f27170
-BASE_VENDOR=d50b305f7da9e14715a25120a4ac7b1a4b8b97c3
-CANDIDATE_REPO=https://github.com/ZhanfgBuild/android_kernel_common_oneplus_sm8750.git
-CANDIDATE_COMMON=98633fe94f0ebd763fb9eec61aae810a08b07f23
