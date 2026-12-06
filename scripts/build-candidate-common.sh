@@ -18,12 +18,31 @@ resolve_output() {
   realpath -- "${matches[0]}"
 }
 resolve_output Image > "$evidence/common-image.path"
-# Different Kleaf revisions may declare either of these symbol files.
-# Preserve their names and never replace one with the other silently.
-for name in Module.symvers vmlinux.symvers; do
-  if awk -F/ -v name="$name" '$NF == name {found=1} END {exit !found}' "$evidence/common-outputs.txt"; then
-    symbols="$(resolve_output "$name")"
-    cp -- "$symbols" "$evidence/$name"
-    (cd "$evidence" && sha256sum "$name" > "$name.sha256")
+# OEM Kleaf qualifies the aggregate with the target name. Map only the
+# known names, retain the query output, and reject ambiguous declarations.
+has_output() {
+  awk -F/ -v name="$1" '$NF == name {found=1} END {exit !found}' "$evidence/common-outputs.txt"
+}
+aggregate=()
+for name in Module.symvers "${target##*:}_Module.symvers"; do
+  if has_output "$name"; then
+    aggregate+=("$name")
   fi
 done
+if (("${#aggregate[@]}" > 1)); then
+  printf 'Ambiguous aggregate Module.symvers outputs from %s\n' "$target" >&2
+  exit 1
+fi
+copy_symbols() {
+  local source="$1" dest="$2" symbols
+  symbols="$(resolve_output "$source")"
+  cp -- "$symbols" "$evidence/$dest"
+  printf '%s\n' "$source" > "$evidence/$dest.source"
+  (cd "$evidence" && sha256sum "$dest" > "$dest.sha256")
+}
+if (("${#aggregate[@]}" == 1)); then
+  copy_symbols "${aggregate[0]}" Module.symvers
+fi
+if has_output vmlinux.symvers; then
+  copy_symbols vmlinux.symvers vmlinux.symvers
+fi

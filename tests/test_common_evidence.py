@@ -51,3 +51,22 @@ class CommonEvidenceTest(unittest.TestCase):
                 self.assertNotEqual(run.returncode, 0)
                 self.assertIn("Expected one nonempty Image", run.stderr)
                 self.assertNotIn("Image", evidence)
+
+    def test_oem_qualified_aggregate_keeps_provenance(self):
+        run, evidence = self.run_build([
+            "bazel-out/Image", "bazel-out/kernel_aarch64_Module.symvers",
+            "bazel-out/vmlinux.symvers",
+        ])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(evidence["Module.symvers"], "fixture\n")
+        self.assertEqual(evidence["Module.symvers.source"], "kernel_aarch64_Module.symvers\n")
+        self.assertIn("Module.symvers.sha256", evidence)
+        self.assertIn("vmlinux.symvers", evidence)
+
+    def test_aggregate_names_cannot_conflict(self):
+        run, evidence = self.run_build([
+            "bazel-out/Image", "a/Module.symvers", "b/kernel_aarch64_Module.symvers",
+        ])
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("Ambiguous aggregate", run.stderr)
+        self.assertNotIn("Module.symvers", evidence)
