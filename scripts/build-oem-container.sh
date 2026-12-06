@@ -7,7 +7,7 @@ profile="${2:-candidate}"
 case "$profile" in
   candidate|candidate-common)
     manifest=manifests/oem-container-pinned.xml
-    common_sha=a7d1856aea470876f0d6d2262c58279fc055e39f
+    common_sha=adad4e7d3bce77c14b020de66e91b005c4ee0055
     ;;
   official-control)
     manifest=manifests/oem-official-control-pinned.xml
