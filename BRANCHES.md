@@ -35,7 +35,7 @@ Main is the current OEM-derived V3 control plane. Legacy files remain accessible
 | `tmp-ignore` | [88f2b267b9](https://github.com/Zhanfg/OnePlus13-kernel/commit/88f2b267b9515422e51f1cca188d017f355a15fc) | Exact duplicate; alias eligible for removal after ref and PR checks; retained target integration/ksunext-susfs23-no-kpm |
 
 ## Other repositories
-- [Fusion-Kernel](https://github.com/Zhanfg/Fusion-Kernel): clean OEM source candidate; both existing refs point to the same upstream commit; no unreviewed source merge.
+- [Charon](https://github.com/Zhanfg/Charon): clean OEM source candidate; both existing refs point to the same upstream commit; no unreviewed source merge.
 - [Legacy common fork](https://github.com/ZhanfgBuild/android_kernel_common_oneplus_sm8750): preserve existing source branches and open PRs; incompatible legacy baseline is not a V3 build input.
 - [Fusion-Control](https://github.com/Zhanfg/Fusion-Control): already one main branch; normative requirements and status.
 
