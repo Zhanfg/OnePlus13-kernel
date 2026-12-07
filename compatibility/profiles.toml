@@ -1,0 +1,48 @@
+schema_version = 1
+state = "planning_not_enforced"
+# No profile changes active configs. Full is a verified intersection, not all options.
+
+[[profile]]
+name = "OEM"
+status = "planned"
+requires = ["pinned_oem_manifest"]
+
+[[profile]]
+name = "Stable"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "SCX"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "Memory"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "Container"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "Virtualization"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "Graphics"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "Power"
+status = "planned"
+requires = ["pinned_oem_manifest","exact_target_kmi","independent_build","device_regression"]
+
+[[profile]]
+name = "Full"
+status = "planned"
+requires = ["all_selected_features_verified","exact_target_kmi","device_regression"]
