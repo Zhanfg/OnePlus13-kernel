@@ -18,6 +18,8 @@ on:
           - ipc-checkpoint-kmi-control
           - sysvipc-only-kmi-control
           - full-no-sysvipc-kmi-control
+          - bridge-netfilter-kmi-control
+          - cgroup-kmi-control
         default: candidate
         required: true
 permissions:

@@ -132,3 +132,25 @@ class OemControlManifestTest(unittest.TestCase):
                     self.assertEqual(feature_flags - flags, {"CONFIG_SYSVIPC=y"})
                     self.assertEqual(baseline_flags - flags, {"# CONFIG_PID_NS is not set"})
                     self.assertIn("# CONFIG_SYSVIPC is not set", flags)
+
+    def test_residual_crc_controls_keep_other_project_pins_and_protections(self):
+        for profile, sha in (('bridge-netfilter-kmi-control', '34370270fd9a90cdf11dcf4797685719967a5047'), ('cgroup-kmi-control', '681ae88a8b7c83111412019535ff2ce1415e4ed2')):
+            with self.subTest(profile=profile):
+                common = "kernel_platform/common"
+                baseline = projects("oem-prefeature-kmi-control-pinned.xml")
+                control = projects(f"oem-{profile}-pinned.xml")
+                self.assertEqual(len(control), 35)
+                expected = ET.fromstring(baseline.pop(common))
+                actual = ET.fromstring(control.pop(common))
+                expected.set("upstream", f"refs/heads/experiment/{profile}")
+                expected.set("revision", sha)
+                self.assertEqual(ET.tostring(expected), ET.tostring(actual))
+                self.assertEqual(baseline, control)
+                flags = set((ROOT / f"configs/{profile}.required").read_text().splitlines())
+                pre = set((ROOT / "configs/prefeature-kmi-control.required").read_text().splitlines())
+                self.assertTrue(pre | {"# CONFIG_SYSVIPC is not set"} <= flags)
+                if profile == "bridge-netfilter-kmi-control":
+                    self.assertTrue({"CONFIG_BRIDGE_NETFILTER=y", "# CONFIG_CGROUP_DEVICE is not set"} <= flags)
+                else:
+                    self.assertTrue({"# CONFIG_BRIDGE_NETFILTER is not set", "CONFIG_CGROUP_DEVICE=y",
+                                      "CONFIG_CGROUP_PIDS=y"} <= flags)
