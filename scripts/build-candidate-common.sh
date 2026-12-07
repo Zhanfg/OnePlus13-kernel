@@ -46,3 +46,10 @@ fi
 if has_output vmlinux.symvers; then
   copy_symbols vmlinux.symvers vmlinux.symvers
 fi
+# Hash declared vmlinux sections in place; do not archive the executable,
+# section bytes, System.map, signing material or additional module output.
+if has_output vmlinux; then
+  vmlinux="$(resolve_output vmlinux)"
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  python3 "$script_dir/hash-elf-sections.py" "$vmlinux" > "$evidence/vmlinux-sections.json"
+fi
