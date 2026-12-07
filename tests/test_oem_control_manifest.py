@@ -108,3 +108,27 @@ class OemControlManifestTest(unittest.TestCase):
                 else:
                     self.assertTrue({"# CONFIG_PID_NS is not set", "CONFIG_SYSVIPC=y",
                                       "CONFIG_CHECKPOINT_RESTORE=y"} <= flags)
+
+    def test_sysvipc_controls_keep_other_project_pins_and_security_requirements(self):
+        for profile, sha in (('sysvipc-only-kmi-control', '5e2f53a96a0c34825e1762e1bd67769af0206e5f'), ('full-no-sysvipc-kmi-control', '9cd1708731b5fa0437d7c308399c9c4584c1af87')):
+            with self.subTest(profile=profile):
+                common = "kernel_platform/common"
+                baseline = projects("oem-prefeature-kmi-control-pinned.xml")
+                control = projects(f"oem-{profile}-pinned.xml")
+                self.assertEqual(len(control), 35)
+                expected = ET.fromstring(baseline.pop(common))
+                actual = ET.fromstring(control.pop(common))
+                expected.set("upstream", f"refs/heads/experiment/{profile}")
+                expected.set("revision", sha)
+                self.assertEqual(ET.tostring(expected), ET.tostring(actual))
+                self.assertEqual(baseline, control)
+                flags = set((ROOT / f"configs/{profile}.required").read_text().splitlines())
+                baseline_flags = set((ROOT / "configs/prefeature-kmi-control.required").read_text().splitlines())
+                if profile == "sysvipc-only-kmi-control":
+                    self.assertTrue(baseline_flags | {"CONFIG_SYSVIPC=y"} <= flags)
+                    self.assertIn("# CONFIG_POSIX_MQUEUE is not set", flags)
+                else:
+                    feature_flags = set((ROOT / "configs/container-vm.required").read_text().splitlines())
+                    self.assertEqual(feature_flags - flags, {"CONFIG_SYSVIPC=y"})
+                    self.assertEqual(baseline_flags - flags, {"# CONFIG_PID_NS is not set"})
+                    self.assertIn("# CONFIG_SYSVIPC is not set", flags)

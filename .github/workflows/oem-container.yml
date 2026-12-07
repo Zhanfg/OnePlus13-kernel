@@ -16,6 +16,8 @@ on:
           - ipc-pid-kmi-control
           - pid-only-kmi-control
           - ipc-checkpoint-kmi-control
+          - sysvipc-only-kmi-control
+          - full-no-sysvipc-kmi-control
         default: candidate
         required: true
 permissions:
