@@ -4,7 +4,7 @@
   <remote fetch="https://github.com/OnePlusOSS" name="origin" />
   <remote name="fusion" fetch="https://github.com/Zhanfg" />
   <default remote="clo-la" revision="dummy_revision" sync-c="true" sync-tags="false" />
-  <project remote="fusion" name="Fusion-Kernel" path="kernel_platform/common" revision="d5185700cdb8b82ca43f3609ebea46e029940e3d" upstream="refs/heads/feature/container-vm-foundation">
+  <project remote="fusion" name="Charon" path="kernel_platform/common" revision="d5185700cdb8b82ca43f3609ebea46e029940e3d" upstream="refs/heads/feature/container-vm-foundation">
     <linkfile dest="kernel_platform/.source_date_epoch_dir" src="." />
   </project>
   <project remote="origin" name="android_kernel_oneplus_sm8750" path="kernel_platform/msm-kernel" revision="6028f47faddaa27700f8dd3a1d83906ea8f27170" upstream="refs/heads/oneplus/sm8750_b_16.0.0_oneplus_13">
