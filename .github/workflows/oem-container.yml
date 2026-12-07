@@ -12,6 +12,8 @@ on:
           - candidate-common
           - prefeature-kmi-control
           - namespace-ipc-kmi-control
+          - userns-kmi-control
+          - ipc-pid-kmi-control
         default: candidate
         required: true
 permissions:

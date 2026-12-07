@@ -20,6 +20,16 @@ case "$profile" in
     common_sha=a63fdace31029c818dbf9e9ea4c07ee2b09801cd
     defconfig_blob=55d072bb7b35a1d32247ce5a39edcb7012c316ca
     ;;
+  userns-kmi-control)
+    manifest=manifests/oem-userns-kmi-control-pinned.xml
+    common_sha=13e3a3e1b4df998477ba6bcd37c13337e2d269fc
+    defconfig_blob=51a58f9e2c9d3ac9d20273cbeadc556504bd9e7d
+    ;;
+  ipc-pid-kmi-control)
+    manifest=manifests/oem-ipc-pid-kmi-control-pinned.xml
+    common_sha=3f0fbc6602d022e0edcdbec8297a8ad37c29bef6
+    defconfig_blob=9661d384b69dee54369db3cab82d7fb0af390dd0
+    ;;
   official-control)
     manifest=manifests/oem-official-control-pinned.xml
     common_sha=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
@@ -27,7 +37,7 @@ case "$profile" in
   *) printf 'Unknown OEM profile: %s\n' "$profile" >&2; exit 2;;
 esac
 isolated=0
-case "$profile" in candidate-common|prefeature-kmi-control|namespace-ipc-kmi-control) isolated=1;; esac
+case "$profile" in candidate-common|prefeature-kmi-control|namespace-ipc-kmi-control|userns-kmi-control|ipc-pid-kmi-control) isolated=1;; esac
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
@@ -112,10 +122,8 @@ if [[ "$profile" == official-control ]]; then
   # Official source is a comparison, not a feature candidate.
   printf '%s\n' 'CONFIG_ARM64_4K_PAGES=y' > "$e/official-required.config"
   requirements="$e/official-required.config"
-elif [[ "$profile" == prefeature-kmi-control ]]; then
-  requirements="$root/configs/prefeature-kmi-control.required"
-elif [[ "$profile" == namespace-ipc-kmi-control ]]; then
-  requirements="$root/configs/namespace-ipc-kmi-control.required"
+elif [[ -n "$defconfig_blob" ]]; then
+  requirements="$root/configs/$profile.required"
 fi
 python3 - "$requirements" "$e/final.config" <<'CHECK'
 import sys
