@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "pins": {
+    "official_common": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
+    "failed_common": "a7d1856aea470876f0d6d2262c58279fc055e39f",
+    "msm": "6028f47faddaa27700f8dd3a1d83906ea8f27170"
+  },
+  "runs": {
+    "official": 47683155581,
+    "mixed": 47676326793
+  },
+  "vendor_wrapper": {
+    "files_gki_aarch64.txt": "216c36c73bf18d6b3e36afd7a54bb070d7f7afa9",
+    "build_with_bazel.py": "cf8cf4f8505d15ffd9108a8d2bc3093cbf4d58bb"
+  },
+  "groups": {
+    "scheduler": {
+      "include/linux/sched.h": [
+        "common",
+        "a6181beb77b8ffb7f58c7e6818e63c0ee5bb4b89",
+        "2ebb05d3d16a78d4205fc8b873a0dba1c5e9373e"
+      ],
+      "include/linux/sched/task.h": [
+        "common",
+        "03d35e3eda3c23a2db3de9d1ea4b09639746fc88",
+        "3add8d53b8e18cc2460a92335dfe215728a7404b"
+      ],
+      "kernel/sched/sched.h": [
+        "common",
+        "e09b29a9d2bbeb99a78995e699528d9e1cce97f1",
+        "9de9e2159cf1c7dde48f2fe5a760f388e9887098"
+      ],
+      "kernel/sched/core.c": [
+        "msm",
+        "3610d7c459eddf4fa30db71d207cd7b4364b9753",
+        "3610d7c459eddf4fa30db71d207cd7b4364b9753"
+      ],
+      "kernel/fork.c": [
+        "msm",
+        "eed28abaaa9123dd6746a528144353650ce8f53c",
+        "eed28abaaa9123dd6746a528144353650ce8f53c"
+      ],
+      "init/init_task.c": [
+        "msm",
+        "e01803ae4e1c8c755278ba640ecd159efb038f98",
+        "e01803ae4e1c8c755278ba640ecd159efb038f98"
+      ]
+    },
+    "hibernate": {
+      "kernel/power/power.h": [
+        "common",
+        "331b3681693a5c0ec284d4ff11fa635899586d28",
+        "4c148e8200cc2c9898c5849c8f69f2b17e31e9db"
+      ],
+      "kernel/power/snapshot.c": [
+        "msm",
+        "50a15408c3fcadc19d1cf15e40afb2acb43e4007",
+        "50a15408c3fcadc19d1cf15e40afb2acb43e4007"
+      ],
+      "kernel/power/user.c": [
+        "msm",
+        "8ce24be24e09207514a2ce55e5974a0e73872101",
+        "8ce24be24e09207514a2ce55e5974a0e73872101"
+      ],
+      "kernel/power/swap.c": [
+        "msm",
+        "b1896346fde159168da56bab18af5409ea6f0ee5",
+        "b1896346fde159168da56bab18af5409ea6f0ee5"
+      ]
+    },
+    "dma": {
+      "include/linux/dma-map-ops.h": [
+        "common",
+        "cb205869d2aacbc934bb5dea1608cdec7eb3ae6f",
+        "c0fce650a765d18f3f7f35f409f2402a0b3ce380"
+      ],
+      "arch/arm64/include/asm/cache.h": [
+        "common",
+        "ceb368d33bf4eae8a054c16e54d578afde28e2f5",
+        "e9f730ad298162cf100ce70c78df9d9dd674b04e"
+      ],
+      "arch/arm64/Kconfig": [
+        "msm",
+        "8ac7953ed50c9ab6a4fd695c592ce10c2044a8bc",
+        "8ac7953ed50c9ab6a4fd695c592ce10c2044a8bc"
+      ]
+    }
+  }
+}
