@@ -1,0 +1,292 @@
+schema_version = 1
+state = "planning_not_enforced"
+# Rules are not Kconfig symbols. A future checker must map features to evidence.
+# blocking = forbidden simultaneous ownership or required evidence gate, not blanket compile exclusion.
+
+[[conflict]]
+id = "SCHED-001"
+features = ["hmbird","sched_ext"]
+severity = "blocking"
+evidence = "project_reported"
+phase = "build"
+requirement = "Separate profiles until vendor UAPI and dispatch paths are validated."
+source = "https://docs.kernel.org/scheduler/sched-ext.html"
+
+[[conflict]]
+id = "SCHED-002"
+features = ["walt","scx","bore","eevdf","slim"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Define task ownership and fair fallback; no assumption of additive benefits."
+source = "https://docs.kernel.org/scheduler/sched-ext.html"
+
+[[conflict]]
+id = "ABI-001"
+features = ["sysvipc","vendor_kmi"]
+severity = "blocking"
+evidence = "historical_fixture"
+phase = "build"
+requirement = "Exact target firmware ABI and CRC comparison required; no forced load."
+source = "https://source.android.com/docs/core/architecture/kernel/stable-kmi"
+
+[[conflict]]
+id = "ABI-002"
+features = ["cgroup_extensions","vendor_kmi"]
+severity = "blocking"
+evidence = "historical_fixture"
+phase = "build"
+requirement = "Split config changes; verify exact target symbols."
+source = "https://source.android.com/docs/core/architecture/kernel/stable-kmi"
+
+[[conflict]]
+id = "ABI-003"
+features = ["bridge_netfilter","vendor_kmi"]
+severity = "blocking"
+evidence = "historical_fixture"
+phase = "build"
+requirement = "Separate config and compare CRCs; do not assume isolated results are additive."
+source = "https://source.android.com/docs/core/architecture/kernel/stable-kmi"
+
+[[conflict]]
+id = "CGROUP-001"
+features = ["android_cgroups","container_cgroups"]
+severity = "review"
+evidence = "documented"
+phase = "runtime"
+requirement = "Preserve Android task profiles; a controller cannot be bound to two hierarchies."
+source = "https://docs.kernel.org/admin-guide/cgroup-v2.html"
+
+[[conflict]]
+id = "VIRT-001"
+features = ["gunyah_el2","kvm_el2_host"]
+severity = "blocking"
+evidence = "platform_condition"
+phase = "runtime"
+requirement = "Require proof of actual EL2 ownership and backend; retain OEM boot security."
+source = "https://docs.qualcomm.com/bundle/publicresource/topics/80-70022-3/virtualization.html"
+
+[[conflict]]
+id = "VIRT-002"
+features = ["kvm_api","gunyah_backend"]
+severity = "review"
+evidence = "experimental"
+phase = "runtime"
+requirement = "RFC is not production evidence; verify guest launch and device permissions."
+source = "https://lwn.net/Articles/1018749/"
+
+[[conflict]]
+id = "VIRT-003"
+features = ["vfio","gpu_passthrough"]
+severity = "review"
+evidence = "unknown"
+phase = "runtime"
+requirement = "Verify IOMMU groups, firmware ownership and isolation; no assumption of availability."
+source = "https://docs.kernel.org/driver-api/vfio.html"
+
+[[conflict]]
+id = "MM-001"
+features = ["zram","zswap"]
+severity = "warning"
+evidence = "documented"
+phase = "runtime"
+requirement = "Avoid redundant compression on same swap path by default."
+source = "https://docs.kernel.org/admin-guide/mm/zswap.html"
+
+[[conflict]]
+id = "MM-002"
+features = ["memcomp","sddc","zms"]
+severity = "review"
+evidence = "unknown"
+phase = "build"
+requirement = "Separate experimental profiles; fixed source and ownership audit required."
+source = ""
+
+[[conflict]]
+id = "MM-003"
+features = ["ksm","thp","damon","mglru"]
+severity = "warning"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Measure pressure, scanning, latency and idle energy; do not assume benefits add."
+source = "https://docs.kernel.org/admin-guide/mm/index.html"
+
+[[conflict]]
+id = "ROOT-001"
+features = ["multiple_root_cores"]
+severity = "blocking"
+evidence = "design_policy"
+phase = "runtime"
+requirement = "Exactly one active root authorization stack."
+source = ""
+
+[[conflict]]
+id = "ROOT-002"
+features = ["multiple_zygisk_runtimes"]
+severity = "blocking"
+evidence = "design_policy"
+phase = "runtime"
+requirement = "One active runtime; authorized modules only, preserve audit and security state."
+source = ""
+
+[[conflict]]
+id = "MOUNT-001"
+features = ["multiple_active_metamodules"]
+severity = "blocking"
+evidence = "documented"
+phase = "runtime"
+requirement = "Respect framework single-instance policy; adapters are alternatives."
+source = "https://kernelsu.org/guide/metamodule.html"
+
+[[conflict]]
+id = "MOUNT-002"
+features = ["overlayfs_shared_upper_work"]
+severity = "blocking"
+evidence = "documented"
+phase = "runtime"
+requirement = "Do not share overlapping upper/work directories."
+source = "https://docs.kernel.org/filesystems/overlayfs.html"
+
+[[conflict]]
+id = "FS-001"
+features = ["susfs","nomount","overlayfs","containers"]
+severity = "review"
+evidence = "unknown"
+phase = "runtime"
+requirement = "Verify normal filesystem semantics, isolation, lifecycle and audit; no concealment or detection bypass objectives."
+source = "https://docs.kernel.org/filesystems/overlayfs.html"
+
+[[conflict]]
+id = "ABI-004"
+features = ["kpm","lkm","kernel_hardening"]
+severity = "blocking"
+evidence = "design_policy"
+phase = "runtime"
+requirement = "Require supported ABI, signing, reference lifecycle; never disable hardening to load extensions."
+source = "https://source.android.com/docs/core/architecture/kernel/stable-kmi"
+
+[[conflict]]
+id = "GRAPH-001"
+features = ["turnip","vendor_umd","kgsl","gmu"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Match UMD/KMD/firmware; OEM fallback, application opt-in first."
+source = "https://source.android.com/docs/core/graphics"
+
+[[conflict]]
+id = "GRAPH-002"
+features = ["driver_switch","live_graphics_context"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Restart affected process/context as necessary; no hot-switch guarantee."
+source = ""
+
+[[conflict]]
+id = "GRAPH-003"
+features = ["vendor_frame_enhancement","custom_frame_enhancement"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Avoid duplicate enhancement; validate buffers, extensions and display timing."
+source = ""
+
+[[conflict]]
+id = "RENDER-001"
+features = ["anvil","game_interpolation"]
+severity = "review"
+evidence = "documented"
+phase = "runtime"
+requirement = "Codec motion vectors are not general game input; video first."
+source = "https://arxiv.org/abs/2603.26835"
+
+[[conflict]]
+id = "RENDER-002"
+features = ["temporal_super_resolution","missing_motion_depth"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Require model inputs; spatial fallback where appropriate."
+source = ""
+
+[[conflict]]
+id = "RENDER-003"
+features = ["gpu_buffer","npu_tensor"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Validate layouts, fences, copies, format and permissions; no zero-copy promise."
+source = "https://developer.android.com/ndk/reference/group/a-hardware-buffer"
+
+[[conflict]]
+id = "RENDER-004"
+features = ["protected_buffer","unauthorized_compute"]
+severity = "blocking"
+evidence = "design_policy"
+phase = "runtime"
+requirement = "Never read protected content outside authorized secure path."
+source = "https://developer.android.com/ndk/reference/group/a-hardware-buffer"
+
+[[conflict]]
+id = "POWER-001"
+features = ["scx","fas","power_hal","cpufreq"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "One owner per actuator; preserve thermal and OEM constraints."
+source = "https://docs.kernel.org/admin-guide/pm/cpufreq.html"
+
+[[conflict]]
+id = "POWER-002"
+features = ["gpu_boost","npu_boost","deep_idle"]
+severity = "warning"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Release votes after work; measure idle power and thermal limits."
+source = "https://docs.kernel.org/power/runtime_pm.html"
+
+[[conflict]]
+id = "POWER-003"
+features = ["lazy_rcu","timer_coalescing","frame_deadline"]
+severity = "review"
+evidence = "conditional"
+phase = "runtime"
+requirement = "Measure tail latency and lifecycle; never delay mandatory real-time work."
+source = ""
+
+[[conflict]]
+id = "IO-001"
+features = ["multiple_io_schedulers_one_device"]
+severity = "blocking"
+evidence = "documented"
+phase = "runtime"
+requirement = "One active I/O scheduler per queue; alternatives may be built."
+source = "https://docs.kernel.org/block/switching-sched.html"
+
+[[conflict]]
+id = "NET-001"
+features = ["multiple_tcp_cc_one_socket"]
+severity = "blocking"
+evidence = "documented"
+phase = "runtime"
+requirement = "One active congestion control per socket; variants need distinct registration."
+source = "https://docs.kernel.org/networking/ip-sysctl.html"
+
+[[conflict]]
+id = "POWER-004"
+features = ["multiple_governors_one_policy"]
+severity = "blocking"
+evidence = "documented"
+phase = "runtime"
+requirement = "One governor per CPUFreq policy."
+source = "https://docs.kernel.org/admin-guide/pm/cpufreq.html"
+
+[[conflict]]
+id = "WIN-001"
+features = ["ntsync","linux_6_6","wine"]
+severity = "review"
+evidence = "conditional"
+phase = "build"
+requirement = "Require independently audited backport and matching userspace; smoke test."
+source = "https://docs.kernel.org/userspace-api/ntsync.html"
