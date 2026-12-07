@@ -5,6 +5,9 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 control_sha="$(git -C "$root" rev-parse --verify HEAD^{commit})"
 profile="${2:-candidate}"
 defconfig_blob=""
+official=0
+hibernate=0
+dma=0
 case "$profile" in
   candidate|candidate-common)
     manifest=manifests/oem-container-pinned.xml
@@ -65,12 +68,15 @@ case "$profile" in
     common_sha=3713914e5a8203d53b93ad3046daa7d63b215dd4
     defconfig_blob=f03f85adca737cf79323f1d0277cb6d27f1ca83b
     ;;
-  official-control|official-hibernate-control|official-dma-control)
+  official-control|official-hibernate-control|official-dma-control|official-hibernate-dma-control)
     manifest=manifests/oem-official-control-pinned.xml
     common_sha=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
+    official=1
     ;;
   *) printf 'Unknown OEM profile: %s\n' "$profile" >&2; exit 2;;
 esac
+case "$profile" in official-hibernate-control|official-hibernate-dma-control) hibernate=1;; esac
+case "$profile" in official-dma-control|official-hibernate-dma-control) dma=1;; esac
 isolated=0
 if [[ "$profile" == candidate-common || -n "$defconfig_blob" ]]; then
   isolated=1
@@ -126,11 +132,21 @@ for p in "$common" "$msm"; do
     git -C "$p" tag -f abogki500782043 HEAD
   fi
 done
-if [[ "$profile" == official-hibernate-control ]]; then
+if (( hibernate )); then
   bash "$root/scripts/apply-oem-hibernate-control.sh" "$common" "$msm" "$e"
 fi
-if [[ "$profile" == official-dma-control ]]; then
+if (( dma )); then
   bash "$root/scripts/apply-oem-dma-control.sh" "$common" "$msm" "$e"
+fi
+if (( hibernate && dma )); then
+  # Require the combined worktrees to produce both independently verified replays.
+  (
+    cd "$e"
+    sha256sum -c <<'CHECK'
+89c050e5f3041359443ce0ce94c463772f626b58184afed6dd74cc3f0391e6e1  hibernate-transplant-blobs.tsv
+d763363fa9180c15e2d10f974c814844fe478de9c6e33f5810452563e6d28a08  dma-transplant-blobs.tsv
+CHECK
+  )
 fi
 if [[ "$profile" == candidate ]]; then
   # The pinned vendor wrapper overlays common headers with symlinks. Its
@@ -161,10 +177,10 @@ test -s "$image"
 sha256sum "$image" > "$e/Image.sha256"
 bash "$common/scripts/extract-ikconfig" "$image" > "$e/final.config"
 requirements="$root/configs/container-vm.required"
-if [[ "$profile" == official-control || "$profile" == official-hibernate-control || "$profile" == official-dma-control ]]; then
+if (( official )); then
   # Official source is a comparison, not a feature candidate.
   printf '%s\n' 'CONFIG_ARM64_4K_PAGES=y' > "$e/official-required.config"
-  if [[ "$profile" == official-dma-control ]]; then
+  if (( dma )); then
     printf '%s\n' 'CONFIG_ARCH_HAS_BATCHED_DMA_SYNC=y' >> "$e/official-required.config"
   fi
   requirements="$e/official-required.config"

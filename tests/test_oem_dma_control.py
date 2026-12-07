@@ -13,7 +13,7 @@ class DmaControl(unittest.TestCase):
         runner = (ROOT / "scripts/build-oem-container.sh").read_text()
         self.assertIn("          - official-dma-control\n", workflow)
         self.assertIn("        default: candidate\n", workflow)
-        self.assertIn('if [[ "$profile" == official-dma-control ]]; then\n'
+        self.assertIn('if (( dma )); then\n'
                       '  bash "$root/scripts/apply-oem-dma-control.sh"', runner)
         self.assertIn("'CONFIG_ARCH_HAS_BATCHED_DMA_SYNC=y' >>", runner)
 

@@ -11,6 +11,7 @@ on:
           - official-control
           - official-hibernate-control
           - official-dma-control
+          - official-hibernate-dma-control
           - candidate-common
           - prefeature-kmi-control
           - namespace-ipc-kmi-control
