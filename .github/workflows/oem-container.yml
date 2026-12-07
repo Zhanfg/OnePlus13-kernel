@@ -10,6 +10,7 @@ on:
           - candidate
           - official-control
           - official-hibernate-control
+          - official-dma-control
           - candidate-common
           - prefeature-kmi-control
           - namespace-ipc-kmi-control

@@ -16,7 +16,7 @@ class HibernationControlTest(unittest.TestCase):
         script = (ROOT / "scripts/build-oem-container.sh").read_text()
         self.assertIn("          - official-hibernate-control\n", workflow)
         self.assertIn("        default: candidate\n", workflow)
-        self.assertIn("official-control|official-hibernate-control)\n"
+        self.assertIn("official-control|official-hibernate-control|official-dma-control)\n"
                       "    manifest=manifests/oem-official-control-pinned.xml", script)
         self.assertIn('if [[ "$profile" == official-hibernate-control ]]; then\n'
                       '  bash "$root/scripts/apply-oem-hibernate-control.sh"', script)
