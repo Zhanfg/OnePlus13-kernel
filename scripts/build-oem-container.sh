@@ -4,6 +4,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Pin the manifest to this build-control checkout, not the moving main ref.
 control_sha="$(git -C "$root" rev-parse --verify HEAD^{commit})"
 profile="${2:-candidate}"
+defconfig_blob=""
 case "$profile" in
   candidate|candidate-common)
     manifest=manifests/oem-container-pinned.xml
@@ -12,6 +13,12 @@ case "$profile" in
   prefeature-kmi-control)
     manifest=manifests/oem-prefeature-kmi-control-pinned.xml
     common_sha=4cc9342f30eafc53e2c94ff101834e3562f53fcd
+    defconfig_blob=b842b26524c3c9655d58232d9a33bc15360204a8
+    ;;
+  namespace-ipc-kmi-control)
+    manifest=manifests/oem-namespace-ipc-kmi-control-pinned.xml
+    common_sha=a63fdace31029c818dbf9e9ea4c07ee2b09801cd
+    defconfig_blob=55d072bb7b35a1d32247ce5a39edcb7012c316ca
     ;;
   official-control)
     manifest=manifests/oem-official-control-pinned.xml
@@ -20,7 +27,7 @@ case "$profile" in
   *) printf 'Unknown OEM profile: %s\n' "$profile" >&2; exit 2;;
 esac
 isolated=0
-case "$profile" in candidate-common|prefeature-kmi-control) isolated=1;; esac
+case "$profile" in candidate-common|prefeature-kmi-control|namespace-ipc-kmi-control) isolated=1;; esac
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
@@ -55,8 +62,8 @@ python3 "$root/scripts/verify-resolved-manifest.py" "$root/$manifest" "$e/resolv
 common="$PWD/kernel_platform/common"
 msm="$PWD/kernel_platform/msm-kernel"
 test "$(git -C "$common" rev-parse HEAD)" = "$common_sha"
-if [[ "$profile" == prefeature-kmi-control ]]; then
-  test "$(git hash-object "$common/arch/arm64/configs/gki_defconfig")" = b842b26524c3c9655d58232d9a33bc15360204a8
+if [[ -n "$defconfig_blob" ]]; then
+  test "$(git hash-object "$common/arch/arm64/configs/gki_defconfig")" = "$defconfig_blob"
 fi
 test "$(git -C "$msm" rev-parse HEAD)" = 6028f47faddaa27700f8dd3a1d83906ea8f27170
 if [[ "$phase" == sync ]]; then
@@ -107,6 +114,8 @@ if [[ "$profile" == official-control ]]; then
   requirements="$e/official-required.config"
 elif [[ "$profile" == prefeature-kmi-control ]]; then
   requirements="$root/configs/prefeature-kmi-control.required"
+elif [[ "$profile" == namespace-ipc-kmi-control ]]; then
+  requirements="$root/configs/namespace-ipc-kmi-control.required"
 fi
 python3 - "$requirements" "$e/final.config" <<'CHECK'
 import sys

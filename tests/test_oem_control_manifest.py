@@ -43,3 +43,20 @@ class OemControlManifestTest(unittest.TestCase):
                           "CONFIG_SECURITY_SELINUX=y", "CONFIG_SECURITY_SAFESETID=y",
                           "CONFIG_MODULE_SIG=y", "CONFIG_MODULE_SIG_PROTECT=y",
                           "CONFIG_MODVERSIONS=y"])
+
+    def test_namespace_control_only_swaps_common_pin(self):
+        common = "kernel_platform/common"
+        baseline = projects("oem-prefeature-kmi-control-pinned.xml")
+        control = projects("oem-namespace-ipc-kmi-control-pinned.xml")
+        self.assertEqual(len(control), 35)
+        expected = ET.fromstring(baseline.pop(common))
+        actual = ET.fromstring(control.pop(common))
+        expected.set("revision", "a63fdace31029c818dbf9e9ea4c07ee2b09801cd")
+        expected.set("upstream", "refs/heads/experiment/namespace-ipc-kmi-control")
+        self.assertEqual(ET.tostring(expected), ET.tostring(actual))
+        self.assertEqual(baseline, control)
+        base_flags = set((ROOT / "configs/prefeature-kmi-control.required").read_text().splitlines())
+        new_flags = set((ROOT / "configs/namespace-ipc-kmi-control.required").read_text().splitlines())
+        self.assertEqual(base_flags - new_flags, {"# CONFIG_PID_NS is not set"})
+        self.assertIn("CONFIG_PID_NS=y", new_flags)
+        self.assertIn("# CONFIG_VIRTIO_NET is not set", new_flags)
