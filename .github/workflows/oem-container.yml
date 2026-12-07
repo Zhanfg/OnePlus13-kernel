@@ -9,6 +9,7 @@ on:
         options:
           - candidate
           - official-control
+          - official-hibernate-control
           - candidate-common
           - prefeature-kmi-control
           - namespace-ipc-kmi-control

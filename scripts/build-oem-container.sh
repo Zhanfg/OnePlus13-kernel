@@ -65,7 +65,7 @@ case "$profile" in
     common_sha=3713914e5a8203d53b93ad3046daa7d63b215dd4
     defconfig_blob=f03f85adca737cf79323f1d0277cb6d27f1ca83b
     ;;
-  official-control)
+  official-control|official-hibernate-control)
     manifest=manifests/oem-official-control-pinned.xml
     common_sha=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
     ;;
@@ -126,6 +126,9 @@ for p in "$common" "$msm"; do
     git -C "$p" tag -f abogki500782043 HEAD
   fi
 done
+if [[ "$profile" == official-hibernate-control ]]; then
+  bash "$root/scripts/apply-oem-hibernate-control.sh" "$common" "$msm" "$e"
+fi
 if [[ "$profile" == candidate ]]; then
   # The pinned vendor wrapper overlays common headers with symlinks. Its
   # sorttable.c needs the vendor template, which this common pin no longer has.
@@ -155,7 +158,7 @@ test -s "$image"
 sha256sum "$image" > "$e/Image.sha256"
 bash "$common/scripts/extract-ikconfig" "$image" > "$e/final.config"
 requirements="$root/configs/container-vm.required"
-if [[ "$profile" == official-control ]]; then
+if [[ "$profile" == official-control || "$profile" == official-hibernate-control ]]; then
   # Official source is a comparison, not a feature candidate.
   printf '%s\n' 'CONFIG_ARM64_4K_PAGES=y' > "$e/official-required.config"
   requirements="$e/official-required.config"
