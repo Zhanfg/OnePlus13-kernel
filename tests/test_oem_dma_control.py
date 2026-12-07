@@ -21,7 +21,9 @@ class DmaControl(unittest.TestCase):
         helper = HELPER.read_text()
         data = ROOT / "patches/oem-dma-control.blobs.tsv"
         patch = ROOT / "patches/oem-dma-batched-sync.patch"
-        for path in (data, patch):
+        series = sorted((ROOT / "patches").glob("oem-dma-0*.patch"))
+        self.assertEqual(len(series), 3)
+        for path in (data, patch, *series):
             self.assertIn(hashlib.sha256(path.read_bytes()).hexdigest(), helper)
         by_tree = {"common": set(), "msm": set()}
         for row in data.read_text().splitlines():
@@ -32,7 +34,8 @@ class DmaControl(unittest.TestCase):
             self.assertNotEqual(before, after)
             by_tree[tree].add(path)
         self.assertEqual(by_tree["common"], by_tree["msm"])
-        self.assertEqual(len(by_tree["common"]), 10)
-        expected_paths = {line.split()[2][2:] for line in patch.read_text().splitlines()
+        self.assertEqual(len(by_tree["common"]), 14)
+        expected_paths = {line.split()[2][2:] for item in (patch, *series)
+                          for line in item.read_text().splitlines()
                           if line.startswith("diff --git a/")}
         self.assertEqual(expected_paths, by_tree["msm"])

@@ -11,6 +11,12 @@ msm="$2"
 evidence="$3"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 patch="$root/patches/oem-dma-batched-sync.patch"
+prerequisites=("$root/patches/oem-dma-01-cache-macros.patch"
+               "$root/patches/oem-dma-02-clean-nosync.patch"
+               "$root/patches/oem-dma-03-inval-nosync.patch")
+prerequisite_digests=(d187b381b54e65f0564c3661ae2f35c06879aec40708d8f9d609088758181dcb
+                      888541c9d3e5ff84a4c5c26327ba86a1da9b4447688b4aaa32c1cecf0e3aa0eb
+                      6f6fd777c9e9bbf85f48c00a57645691a3fef7d4ab5a9b2a0f6e86c99f936379)
 fixtures="$root/patches/oem-dma-control.blobs.tsv"
 adapted="$(mktemp)"
 trap 'rm -f -- "$adapted"' EXIT
@@ -24,6 +30,9 @@ check() {
 check "$(git -C "$common" rev-parse --verify HEAD)" e1b346b6b4f4096eb342ae3684838a942fd6f6c4 "common pin"
 check "$(git -C "$msm" rev-parse --verify HEAD)" 6028f47faddaa27700f8dd3a1d83906ea8f27170 "msm pin"
 check "$(sha256sum <"$patch" | cut -d' ' -f1)" 805b4fa3b0ec7bd6a18cfa66ac4e7e712db34e38080fbc45aa7fe7afcc54e69c "original patch"
+for i in "${!prerequisites[@]}"; do
+  check "$(sha256sum <"${prerequisites[i]}" | cut -d' ' -f1)" "${prerequisite_digests[i]}" "prerequisite patch $i"
+done
 python3 - "$patch" "$adapted" <<'PY'
 import sys
 from pathlib import Path
@@ -35,7 +44,7 @@ Path(sys.argv[2]).write_bytes(original[:-2] + b" #ifdef CONFIG_SWIOTLB_NONLINEAR
 PY
 check "$(sha256sum <"$adapted" | cut -d' ' -f1)" ea9d0a43742aa690d56825db43ba521c73a0b742170cc73bb6b4434c88c09493 "msm context variant"
 
-check "$(sha256sum <"$fixtures" | cut -d' ' -f1)" fec6b04600fefc021d4e05eff0d372f9f275ecda5fc1afbf0795bd34b0f4e64e "blob fixture"
+check "$(sha256sum <"$fixtures" | cut -d' ' -f1)" 3405f608f6968811a855675871502aa53bfee91e9bdcb692df1fc8fd99751e14 "blob fixture"
 
 verify_blobs() {
   local phase="$1" side path before after base p value seen=0
@@ -53,11 +62,17 @@ verify_blobs() {
     fi
     seen=$((seen + 1))
   done < "$fixtures"
-  [[ "$seen" == 20 ]]
+  [[ "$seen" == 28 ]]
 }
 
-# Validate all preimages and both apply checks before changing either tree.
+# Verify all original sources, then both sides of each dependency in order.
 verify_blobs input
+for prereq in "${prerequisites[@]}"; do
+  git -C "$common" apply --check --whitespace=error "$prereq"
+  git -C "$msm" apply --check --whitespace=error "$prereq"
+  git -C "$common" apply --whitespace=error "$prereq"
+  git -C "$msm" apply --whitespace=error "$prereq"
+done
 git -C "$common" apply --check --whitespace=error "$patch"
 git -C "$msm" apply --check --whitespace=error "$adapted"
 git -C "$common" apply --whitespace=error "$patch"
