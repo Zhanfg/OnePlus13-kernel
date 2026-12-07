@@ -11,6 +11,10 @@ from pathlib import Path
 SHA256_LINE = re.compile(r"([0-9a-f]{64})  (.+)")
 REQUIRED = ("resolved.xml", "final.config", "vmlinux.symvers")
 OPTIONAL = "Module.symvers"
+ELF_REPORT = "vmlinux-sections.json"
+ELF_SECTIONS = (".text", ".rodata", ".notes", ".init.text", ".init.rodata",
+                ".data", ".BTF", ".note.gnu.build-id")
+
 
 
 def read(directory, name, *, max_bytes=16 * 1024 * 1024):
@@ -33,6 +37,54 @@ def recorded_digest(directory, name):
     if not match or match[2].split("/")[-1] != name:
         raise ValueError(f"{directory / (name + '.sha256')}: invalid or wrong target")
     return match[1]
+
+
+def unique_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key: {key}")
+        obj[key] = value
+    return obj
+
+
+def read_elf_report(directory):
+    path = directory / ELF_REPORT
+    if not path.exists() and not path.is_symlink():
+        return None
+    obj = json.loads(field(directory, ELF_REPORT, max_bytes=16 * 1024),
+                     object_pairs_hook=unique_keys)
+    if (not isinstance(obj, dict) or set(obj) != {"schema_version", "sections"}
+            or type(obj["schema_version"]) is not int or obj["schema_version"] != 1):
+        raise ValueError(f"{path}: invalid ELF report schema")
+    sections = obj["sections"]
+    if not isinstance(sections, dict) or set(sections) != set(ELF_SECTIONS):
+        raise ValueError(f"{path}: invalid ELF section names")
+    for name, value in sections.items():
+        if value is None and name not in (".text", ".rodata"):
+            continue
+        if (not isinstance(value, dict) or set(value) != {"bytes", "sha256"}
+                or type(value["bytes"]) is not int or value["bytes"] < 0
+                or not isinstance(value["sha256"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", value["sha256"])
+                or (name in (".text", ".rodata") and value["bytes"] == 0)):
+            raise ValueError(f"{path}: invalid section record: {name}")
+    return sections
+
+
+def compare_elf_reports(left, right):
+    if left is None and right is None:
+        return None
+    rows = {}
+    for name in ELF_SECTIONS:
+        a = left[name] if left is not None else None
+        b = right[name] if right is not None else None
+        if left is None or right is None or a is None and b is None:
+            result = "not_comparable"
+        else:
+            result = "match" if a == b else "different"
+        rows[name] = {"left": a, "right": b, "result": result}
+    return rows
 
 
 def load(directory):
@@ -59,6 +111,7 @@ def load(directory):
         meta[name] = digest
     # The actual Image is deliberately absent; compare the producer's claims only.
     meta["reported_image_sha256"] = recorded_digest(directory, "Image")
+    meta["elf_sections"] = read_elf_report(directory)
     return meta
 
 
@@ -82,16 +135,23 @@ def main():
     parser.add_argument("right", type=Path)
     args = parser.parse_args()
     try:
-        rows = compare(load(args.left), load(args.right))
+        left, right = load(args.left), load(args.right)
+        rows = compare(left, right)
+        sections = compare_elf_reports(left["elf_sections"], right["elf_sections"])
     except (OSError, ValueError) as exc:
         print(f"Invalid evidence: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps({
+    report = {
         "comparisons": rows,
         "scope": "Local text evidence and CI-reported Image hashes only; "
                  "not independent Image, KMI, runtime, or reproducibility verification.",
-    }, indent=2))
-    return int(any(row["result"] == "different" for row in rows.values()))
+    }
+    if sections is not None:
+        report["reported_elf_sections"] = sections
+        report["elf_scope"] = "CI-reported section sizes and hashes; ELF bytes are not archived."
+    print(json.dumps(report, indent=2))
+    return int(any(row["result"] == "different"
+                   for group in (rows, sections or {}) for row in group.values()))
 
 
 if __name__ == "__main__":

@@ -81,3 +81,52 @@ class BuildEvidenceTests(unittest.TestCase):
         result = self.run_tool()
         self.assertEqual(result.returncode, 2)
         self.assertIn("sync and control commits disagree", result.stderr)
+
+    def elf_report(self, side, *, changed=False, removed=False, invalid=False):
+        sections = dict.fromkeys((
+            ".text", ".rodata", ".notes", ".init.text", ".init.rodata",
+            ".data", ".BTF", ".note.gnu.build-id",
+        ))
+        for name in (".text", ".rodata", ".data"):
+            sections[name] = {"bytes": 6, "sha256": "a" * 64}
+        if changed:
+            sections[".rodata"]["sha256"] = "b" * 64
+        if removed:
+            sections[".data"] = None
+        if invalid:
+            sections[".text"]["bytes"] = True
+        (side / "vmlinux-sections.json").write_text(json.dumps({
+            "schema_version": 1, "sections": sections
+        }))
+
+    def test_reported_elf_section_changes_and_disappearance(self):
+        self.elf_report(self.left)
+        self.elf_report(self.right, changed=True, removed=True)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 1, result.stderr)
+        rows = json.loads(result.stdout)["reported_elf_sections"]
+        self.assertEqual(rows[".text"]["result"], "match")
+        self.assertEqual(rows[".rodata"]["result"], "different")
+        self.assertEqual(rows[".data"]["result"], "different")
+        self.assertEqual(rows[".notes"]["result"], "not_comparable")
+
+    def test_old_archive_does_not_turn_absent_elf_evidence_into_drift(self):
+        self.elf_report(self.right)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)["reported_elf_sections"]
+        self.assertTrue(all(row["result"] == "not_comparable" for row in rows.values()))
+
+    def test_invalid_elf_section_report_fails_closed(self):
+        self.elf_report(self.right, invalid=True)
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("invalid section record", result.stderr)
+        self.assertFalse(result.stdout)
+
+    def test_duplicate_elf_fields_fail_closed(self):
+        (self.left / "vmlinux-sections.json").write_text(
+            '{"schema_version":1,"schema_version":1,"sections":{}}')
+        result = self.run_tool()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("duplicate JSON key", result.stderr)
