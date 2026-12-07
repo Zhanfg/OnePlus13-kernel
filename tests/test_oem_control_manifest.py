@@ -154,3 +154,20 @@ class OemControlManifestTest(unittest.TestCase):
                 else:
                     self.assertTrue({"# CONFIG_BRIDGE_NETFILTER is not set", "CONFIG_CGROUP_DEVICE=y",
                                       "CONFIG_CGROUP_PIDS=y"} <= flags)
+
+    def test_remaining_features_changes_only_common_pin_and_named_toggles(self):
+        common = "kernel_platform/common"
+        baseline = projects("oem-prefeature-kmi-control-pinned.xml")
+        control = projects("oem-remaining-features-kmi-control-pinned.xml")
+        self.assertEqual(len(control), 35)
+        expected = ET.fromstring(baseline.pop(common))
+        actual = ET.fromstring(control.pop(common))
+        expected.set("upstream", "refs/heads/experiment/remaining-features-kmi-control")
+        expected.set("revision", "3713914e5a8203d53b93ad3046daa7d63b215dd4")
+        self.assertEqual(ET.tostring(expected), ET.tostring(actual))
+        self.assertEqual(baseline, control)
+        flags = set((ROOT / "configs/remaining-features-kmi-control.required").read_text().splitlines())
+        full = set((ROOT / "configs/full-no-sysvipc-kmi-control.required").read_text().splitlines())
+        excluded = ["BRIDGE_NETFILTER", "CGROUP_PIDS", "CGROUP_DEVICE"]
+        self.assertEqual(full - flags, {f"CONFIG_{k}=y" for k in excluded})
+        self.assertEqual(flags - full, {f"# CONFIG_{k} is not set" for k in excluded})

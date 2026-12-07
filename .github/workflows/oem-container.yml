@@ -20,6 +20,7 @@ on:
           - full-no-sysvipc-kmi-control
           - bridge-netfilter-kmi-control
           - cgroup-kmi-control
+          - remaining-features-kmi-control
         default: candidate
         required: true
 permissions:
