@@ -39,4 +39,7 @@ class OemControlManifestTest(unittest.TestCase):
         self.assertEqual(ET.tostring(expected), ET.tostring(actual))
         self.assertEqual(enabled, control)
         self.assertEqual((ROOT / "configs/prefeature-kmi-control.required").read_text().splitlines(),
-                         ["CONFIG_ARM64_4K_PAGES=y", "# CONFIG_PID_NS is not set"])
+                         ["CONFIG_ARM64_4K_PAGES=y", "# CONFIG_PID_NS is not set",
+                          "CONFIG_SECURITY_SELINUX=y", "CONFIG_SECURITY_SAFESETID=y",
+                          "CONFIG_MODULE_SIG=y", "CONFIG_MODULE_SIG_PROTECT=y",
+                          "CONFIG_MODVERSIONS=y"])
