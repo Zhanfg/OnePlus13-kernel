@@ -4,12 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       profile:
-        description: Build the mixed candidate, isolated common, or official control
+        description: Build the mixed candidate, isolated common, or diagnostic controls
         type: choice
         options:
           - candidate
           - official-control
           - candidate-common
+          - prefeature-kmi-control
         default: candidate
         required: true
 permissions:

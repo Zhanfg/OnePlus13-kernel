@@ -9,12 +9,18 @@ case "$profile" in
     manifest=manifests/oem-container-pinned.xml
     common_sha=adad4e7d3bce77c14b020de66e91b005c4ee0055
     ;;
+  prefeature-kmi-control)
+    manifest=manifests/oem-prefeature-kmi-control-pinned.xml
+    common_sha=4cc9342f30eafc53e2c94ff101834e3562f53fcd
+    ;;
   official-control)
     manifest=manifests/oem-official-control-pinned.xml
     common_sha=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
     ;;
   *) printf 'Unknown OEM profile: %s\n' "$profile" >&2; exit 2;;
 esac
+isolated=0
+case "$profile" in candidate-common|prefeature-kmi-control) isolated=1;; esac
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
@@ -49,6 +55,9 @@ python3 "$root/scripts/verify-resolved-manifest.py" "$root/$manifest" "$e/resolv
 common="$PWD/kernel_platform/common"
 msm="$PWD/kernel_platform/msm-kernel"
 test "$(git -C "$common" rev-parse HEAD)" = "$common_sha"
+if [[ "$profile" == prefeature-kmi-control ]]; then
+  test "$(git hash-object "$common/arch/arm64/configs/gki_defconfig")" = b842b26524c3c9655d58232d9a33bc15360204a8
+fi
 test "$(git -C "$msm" rev-parse HEAD)" = 6028f47faddaa27700f8dd3a1d83906ea8f27170
 if [[ "$phase" == sync ]]; then
   printf '%s\n' "$control_sha" > "$e/sync.ok"
@@ -76,8 +85,8 @@ if [[ "$profile" == candidate ]]; then
   test "$audit_builder" = 2aefe15f1ff1ebb2ef0b1145aedb0c6ed34ead54
   printf '%s\n' "$audit_builder" > "$e/oem-builder.blob"
 fi
-if [[ "$profile" == candidate-common ]]; then
-  # Compile the same common commit in isolation; never enter the OEM header overlay.
+if (( isolated )); then
+  # Compile the pinned common commit in isolation; never enter the OEM header overlay.
   (
     cd "$PWD/kernel_platform"
     bash "$root/scripts/build-candidate-common.sh" "$e" "$PWD/../bazel-cache"
@@ -96,6 +105,8 @@ if [[ "$profile" == official-control ]]; then
   # Official source is a comparison, not a feature candidate.
   printf '%s\n' 'CONFIG_ARM64_4K_PAGES=y' > "$e/official-required.config"
   requirements="$e/official-required.config"
+elif [[ "$profile" == prefeature-kmi-control ]]; then
+  requirements="$root/configs/prefeature-kmi-control.required"
 fi
 python3 - "$requirements" "$e/final.config" <<'CHECK'
 import sys
@@ -109,7 +120,7 @@ print('All requested options found in Image IKCONFIG.')
 CHECK
 find "$PWD/out" "$PWD/kernel_platform/out" -type f \( -name Module.symvers -o -name modules.load -o -name modules.order \) -print 2>/dev/null | sort > "$e/module-artifacts.txt" || true
 # Retain only text evidence, never an Image, vmlinux, boot package or vendor module.
-if [[ "$profile" != candidate-common ]]; then
+if (( ! isolated )); then
   dist="$(dirname "$image")"
   for f in Module.symvers modules.load; do
     if [[ -s "$dist/$f" ]]; then

@@ -25,3 +25,18 @@ class OemControlManifestTest(unittest.TestCase):
         self.assertEqual(control_entry.get("name"), "android_kernel_common_oneplus_sm8750")
         self.assertEqual(control_entry.get("revision"), "e1b346b6b4f4096eb342ae3684838a942fd6f6c4")
         self.assertEqual(ET.tostring(candidate_entry[0]), ET.tostring(control_entry[0]))
+
+    def test_prefeature_control_only_swaps_common_pin(self):
+        common = "kernel_platform/common"
+        enabled = projects("oem-container-pinned.xml")
+        control = projects("oem-prefeature-kmi-control-pinned.xml")
+        self.assertEqual(len(enabled), len(control))
+        self.assertEqual(len(control), 35)
+        expected = ET.fromstring(enabled.pop(common))
+        actual = ET.fromstring(control.pop(common))
+        expected.set("revision", "4cc9342f30eafc53e2c94ff101834e3562f53fcd")
+        expected.set("upstream", "refs/heads/experiment/prefeature-kmi-control")
+        self.assertEqual(ET.tostring(expected), ET.tostring(actual))
+        self.assertEqual(enabled, control)
+        self.assertEqual((ROOT / "configs/prefeature-kmi-control.required").read_text().splitlines(),
+                         ["CONFIG_ARM64_4K_PAGES=y", "# CONFIG_PID_NS is not set"])
