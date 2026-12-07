@@ -83,3 +83,28 @@ class OemControlManifestTest(unittest.TestCase):
                 else:
                     self.assertTrue({"# CONFIG_USER_NS is not set", "CONFIG_PID_NS=y",
                                       "CONFIG_IPC_NS=y"} <= flags)
+
+    def test_pid_and_ipc_controls_keep_other_project_pins_and_gate_pid(self):
+        for profile, sha in (('pid-only-kmi-control', '50577d9dcf293369aceb052aa9ca3ff77ed2ddef'), ('ipc-checkpoint-kmi-control', '64acaa2f619567b52169c368414b40f575c3b679')):
+            with self.subTest(profile=profile):
+                common = "kernel_platform/common"
+                before = projects("oem-prefeature-kmi-control-pinned.xml")
+                after = projects(f"oem-{profile}-pinned.xml")
+                self.assertEqual(len(after), 35)
+                common_expected = ET.fromstring(before.pop(common))
+                common_actual = ET.fromstring(after.pop(common))
+                common_expected.set("upstream", f"refs/heads/experiment/{profile}")
+                common_expected.set("revision", sha)
+                self.assertEqual(ET.tostring(common_expected), ET.tostring(common_actual))
+                self.assertEqual(before, after)
+                flags = set((ROOT / f"configs/{profile}.required").read_text().splitlines())
+                protected = {"CONFIG_MODVERSIONS=y", "CONFIG_MODULE_SIG=y",
+                             "CONFIG_MODULE_SIG_PROTECT=y", "CONFIG_SECURITY_SELINUX=y",
+                             "CONFIG_SECURITY_SAFESETID=y", "# CONFIG_USER_NS is not set"}
+                self.assertTrue(protected <= flags)
+                if profile == "pid-only-kmi-control":
+                    self.assertTrue({"CONFIG_PID_NS=y", "# CONFIG_SYSVIPC is not set",
+                                      "# CONFIG_CHECKPOINT_RESTORE is not set"} <= flags)
+                else:
+                    self.assertTrue({"# CONFIG_PID_NS is not set", "CONFIG_SYSVIPC=y",
+                                      "CONFIG_CHECKPOINT_RESTORE=y"} <= flags)

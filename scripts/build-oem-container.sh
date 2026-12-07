@@ -30,6 +30,16 @@ case "$profile" in
     common_sha=3f0fbc6602d022e0edcdbec8297a8ad37c29bef6
     defconfig_blob=9661d384b69dee54369db3cab82d7fb0af390dd0
     ;;
+  pid-only-kmi-control)
+    manifest=manifests/oem-pid-only-kmi-control-pinned.xml
+    common_sha=50577d9dcf293369aceb052aa9ca3ff77ed2ddef
+    defconfig_blob=dd57682c76dbbd656a5cf15e5d4b43ef2f52c19a
+    ;;
+  ipc-checkpoint-kmi-control)
+    manifest=manifests/oem-ipc-checkpoint-kmi-control-pinned.xml
+    common_sha=64acaa2f619567b52169c368414b40f575c3b679
+    defconfig_blob=43e9f0fbb9a01ac351892bc0dd5c807398f76ea3
+    ;;
   official-control)
     manifest=manifests/oem-official-control-pinned.xml
     common_sha=e1b346b6b4f4096eb342ae3684838a942fd6f6c4
@@ -37,7 +47,7 @@ case "$profile" in
   *) printf 'Unknown OEM profile: %s\n' "$profile" >&2; exit 2;;
 esac
 isolated=0
-case "$profile" in candidate-common|prefeature-kmi-control|namespace-ipc-kmi-control|userns-kmi-control|ipc-pid-kmi-control) isolated=1;; esac
+case "$profile" in candidate-common|prefeature-kmi-control|namespace-ipc-kmi-control|userns-kmi-control|ipc-pid-kmi-control|pid-only-kmi-control|ipc-checkpoint-kmi-control) isolated=1;; esac
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
 cd "$root/oki"
