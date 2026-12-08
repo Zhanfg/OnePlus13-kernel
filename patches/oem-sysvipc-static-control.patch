@@ -1,0 +1,279 @@
+diff --git a/include/linux/charon_sysvipc_task.h b/include/linux/charon_sysvipc_task.h
+new file mode 100644
+index 0000000..0ec53c3
+--- /dev/null
++++ b/include/linux/charon_sysvipc_task.h
+@@ -0,0 +1,23 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _LINUX_CHARON_SYSVIPC_TASK_H
++#define _LINUX_CHARON_SYSVIPC_TASK_H
++
++#include <linux/sem.h>
++#include <linux/shm.h>
++
++#ifdef CONFIG_CHARON_SYSVIPC_TASK_STORAGE
++struct charon_task_ipc {
++	struct sysv_sem sem;
++	struct sysv_shm shm;
++};
++
++struct charon_task_ipc *charon_task_ipc(struct task_struct *task);
++
++#define charon_task_sysvsem(task) (charon_task_ipc(task)->sem)
++#define charon_task_sysvshm(task) (charon_task_ipc(task)->shm)
++#else
++#define charon_task_sysvsem(task) ((task)->sysvsem)
++#define charon_task_sysvshm(task) ((task)->sysvshm)
++#endif
++
++#endif /* _LINUX_CHARON_SYSVIPC_TASK_H */
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+index a6181be..b4557a4 100644
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -1079,7 +1079,7 @@ struct task_struct {
+ 
+ 	struct nameidata		*nameidata;
+ 
+-#ifdef CONFIG_SYSVIPC
++#if defined(CONFIG_SYSVIPC) && !defined(CONFIG_CHARON_SYSVIPC_TASK_STORAGE)
+ 	struct sysv_sem			sysvsem;
+ 	struct sysv_shm			sysvshm;
+ #endif
+diff --git a/include/linux/shm.h b/include/linux/shm.h
+index d8e69ae..4369fed 100644
+--- a/include/linux/shm.h
++++ b/include/linux/shm.h
+@@ -18,7 +18,11 @@ long do_shmat(int shmid, char __user *shmaddr, int shmflg, unsigned long *addr,
+ 	      unsigned long shmlba);
+ bool is_file_shm_hugepages(struct file *file);
+ void exit_shm(struct task_struct *task);
++#ifdef CONFIG_CHARON_SYSVIPC_TASK_STORAGE
++void shm_init_task(struct task_struct *task);
++#else
+ #define shm_init_task(task) INIT_LIST_HEAD(&(task)->sysvshm.shm_clist)
++#endif
+ #else
+ struct sysv_shm {
+ 	/* empty */
+diff --git a/init/Kconfig b/init/Kconfig
+index fbb3b41..e0bc8d7 100644
+--- a/init/Kconfig
++++ b/init/Kconfig
+@@ -400,6 +400,16 @@ config SYSVIPC
+ 	  section 6.4 of the Linux Programmer's Guide, available from
+ 	  <http://www.tldp.org/guides.html>.
+ 
++config CHARON_SYSVIPC_TASK_STORAGE
++	bool "Experimental private task storage for System V IPC"
++	depends on SYSVIPC && ARM64_4K_PAGES && !ARCH_WANTS_DYNAMIC_TASK_STRUCT
++	depends on !ARCH_TASK_STRUCT_ALLOCATOR
++	help
++	  Use an internal extension of each task allocation for System V IPC,
++	  after the fixed-size task structure.
++	  This is an opt-in Android ARM64 4K compatibility experiment.
++	  Leave this off unless evaluating the pinned OEM control.
++
+ config SYSVIPC_SYSCTL
+ 	bool
+ 	depends on SYSVIPC
+diff --git a/ipc/sem.c b/ipc/sem.c
+index a39cdc7..01bed52 100644
+--- a/ipc/sem.c
++++ b/ipc/sem.c
+@@ -82,6 +82,7 @@
+ #include <linux/capability.h>
+ #include <linux/seq_file.h>
+ #include <linux/rwsem.h>
++#include <linux/charon_sysvipc_task.h>
+ #include <linux/nsproxy.h>
+ #include <linux/ipc_namespace.h>
+ #include <linux/sched/wake_q.h>
+@@ -1851,7 +1852,7 @@ static inline int get_undo_list(struct sem_undo_list **undo_listp)
+ {
+ 	struct sem_undo_list *undo_list;
+ 
+-	undo_list = current->sysvsem.undo_list;
++	undo_list = charon_task_sysvsem(current).undo_list;
+ 	if (!undo_list) {
+ 		undo_list = kzalloc(sizeof(*undo_list), GFP_KERNEL_ACCOUNT);
+ 		if (undo_list == NULL)
+@@ -1860,7 +1861,7 @@ static inline int get_undo_list(struct sem_undo_list **undo_listp)
+ 		refcount_set(&undo_list->refcnt, 1);
+ 		INIT_LIST_HEAD(&undo_list->list_proc);
+ 
+-		current->sysvsem.undo_list = undo_list;
++		charon_task_sysvsem(current).undo_list = undo_list;
+ 	}
+ 	*undo_listp = undo_list;
+ 	return 0;
+@@ -2313,9 +2314,9 @@ int copy_semundo(unsigned long clone_flags, struct task_struct *tsk)
+ 		if (error)
+ 			return error;
+ 		refcount_inc(&undo_list->refcnt);
+-		tsk->sysvsem.undo_list = undo_list;
++		charon_task_sysvsem(tsk).undo_list = undo_list;
+ 	} else
+-		tsk->sysvsem.undo_list = NULL;
++		charon_task_sysvsem(tsk).undo_list = NULL;
+ 
+ 	return 0;
+ }
+@@ -2336,10 +2337,10 @@ void exit_sem(struct task_struct *tsk)
+ {
+ 	struct sem_undo_list *ulp;
+ 
+-	ulp = tsk->sysvsem.undo_list;
++	ulp = charon_task_sysvsem(tsk).undo_list;
+ 	if (!ulp)
+ 		return;
+-	tsk->sysvsem.undo_list = NULL;
++	charon_task_sysvsem(tsk).undo_list = NULL;
+ 
+ 	if (!refcount_dec_and_test(&ulp->refcnt))
+ 		return;
+diff --git a/ipc/shm.c b/ipc/shm.c
+index c484568..575588c 100644
+--- a/ipc/shm.c
++++ b/ipc/shm.c
+@@ -29,6 +29,7 @@
+ #include <linux/mm.h>
+ #include <linux/hugetlb.h>
+ #include <linux/shm.h>
++#include <linux/charon_sysvipc_task.h>
+ #include <linux/init.h>
+ #include <linux/file.h>
+ #include <linux/mman.h>
+@@ -438,6 +439,13 @@ void shm_destroy_orphaned(struct ipc_namespace *ns)
+ 	up_write(&shm_ids(ns).rwsem);
+ }
+ 
++#ifdef CONFIG_CHARON_SYSVIPC_TASK_STORAGE
++void shm_init_task(struct task_struct *task)
++{
++	INIT_LIST_HEAD(&charon_task_sysvshm(task).shm_clist);
++}
++#endif
++
+ /* Locking assumes this will only be called with task == current */
+ void exit_shm(struct task_struct *task)
+ {
+@@ -447,12 +455,12 @@ void exit_shm(struct task_struct *task)
+ 
+ 		task_lock(task);
+ 
+-		if (list_empty(&task->sysvshm.shm_clist)) {
++		if (list_empty(&charon_task_sysvshm(task).shm_clist)) {
+ 			task_unlock(task);
+ 			break;
+ 		}
+ 
+-		shp = list_first_entry(&task->sysvshm.shm_clist, struct shmid_kernel,
++		shp = list_first_entry(&charon_task_sysvshm(task).shm_clist, struct shmid_kernel,
+ 				shm_clist);
+ 
+ 		/*
+@@ -790,7 +798,7 @@ static int newseg(struct ipc_namespace *ns, struct ipc_params *params)
+ 	shp->ns = ns;
+ 
+ 	task_lock(current);
+-	list_add(&shp->shm_clist, &current->sysvshm.shm_clist);
++	list_add(&shp->shm_clist, &charon_task_sysvshm(current).shm_clist);
+ 	task_unlock(current);
+ 
+ 	/*
+diff --git a/kernel/fork.c b/kernel/fork.c
+index 28cd36b..b1f417d 100644
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -34,6 +34,7 @@
+ #include <linux/personality.h>
+ #include <linux/mempolicy.h>
+ #include <linux/sem.h>
++#include <linux/charon_sysvipc_task.h>
+ #include <linux/file.h>
+ #include <linux/fdtable.h>
+ #include <linux/iocontext.h>
+@@ -179,9 +180,41 @@ void __weak arch_release_task_struct(struct task_struct *tsk)
+ #ifndef CONFIG_ARCH_TASK_STRUCT_ALLOCATOR
+ static struct kmem_cache *task_struct_cachep;
+ 
++#ifdef CONFIG_CHARON_SYSVIPC_TASK_STORAGE
++/* The static initial task is not backed by the slab cache. */
++static struct charon_task_ipc init_task_ipc = {
++	.shm.shm_clist = LIST_HEAD_INIT(init_task_ipc.shm.shm_clist),
++};
++
++static size_t charon_task_ipc_start(void)
++{
++	/* The static profile uses the original task size and usercopy extent. */
++	return ALIGN((size_t)arch_task_struct_size,
++		     __alignof__(struct charon_task_ipc));
++}
++
++struct charon_task_ipc *charon_task_ipc(struct task_struct *task)
++{
++	if (task == &init_task)
++		return &init_task_ipc;
++	return (struct charon_task_ipc *)((char *)task + charon_task_ipc_start());
++}
++#endif
++
+ static inline struct task_struct *alloc_task_struct_node(int node)
+ {
+-	return kmem_cache_alloc_node(task_struct_cachep, GFP_KERNEL, node);
++	struct task_struct *task = kmem_cache_alloc_node(task_struct_cachep,
++						       GFP_KERNEL, node);
++
++#ifdef CONFIG_CHARON_SYSVIPC_TASK_STORAGE
++	if (task) {
++		struct charon_task_ipc *ipc = charon_task_ipc(task);
++
++		ipc->sem.undo_list = NULL;
++		INIT_LIST_HEAD(&ipc->shm.shm_clist);
++	}
++#endif
++	return task;
+ }
+ 
+ static inline void free_task_struct(struct task_struct *tsk)
+@@ -1083,11 +1116,16 @@ void __init fork_init(void)
+ #endif
+ 	int align = max_t(int, L1_CACHE_BYTES, ARCH_MIN_TASKALIGN);
+ 	unsigned long useroffset, usersize;
++	size_t task_cache_size = arch_task_struct_size;
+ 
++#ifdef CONFIG_CHARON_SYSVIPC_TASK_STORAGE
++	task_cache_size = charon_task_ipc_start() + sizeof(struct charon_task_ipc);
++	pr_info("Charon private SysV IPC storage: static OEM task sizing\n");
++#endif
+ 	/* create a slab on which task_structs can be allocated */
+ 	task_struct_whitelist(&useroffset, &usersize);
+ 	task_struct_cachep = kmem_cache_create_usercopy("task_struct",
+-			arch_task_struct_size, align,
++			task_cache_size, align,
+ 			SLAB_PANIC|SLAB_ACCOUNT,
+ 			useroffset, usersize, NULL);
+ #endif
+diff --git a/kernel/kcmp.c b/kernel/kcmp.c
+index 5353edf..aa74278 100644
+--- a/kernel/kcmp.c
++++ b/kernel/kcmp.c
+@@ -1,5 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0
+ #include <linux/kernel.h>
++#include <linux/charon_sysvipc_task.h>
+ #include <linux/syscalls.h>
+ #include <linux/fdtable.h>
+ #include <linux/string.h>
+@@ -196,8 +197,8 @@ SYSCALL_DEFINE5(kcmp, pid_t, pid1, pid_t, pid2, int, type,
+ 		break;
+ 	case KCMP_SYSVSEM:
+ #ifdef CONFIG_SYSVIPC
+-		ret = kcmp_ptr(task1->sysvsem.undo_list,
+-			       task2->sysvsem.undo_list,
++		ret = kcmp_ptr(charon_task_sysvsem(task1).undo_list,
++			       charon_task_sysvsem(task2).undo_list,
+ 			       KCMP_SYSVSEM);
+ #else
+ 		ret = -EOPNOTSUPP;
