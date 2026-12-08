@@ -1,33 +1,72 @@
-name: Fusion Kernel OEM container candidate
+name: Charon OEM 6.6.118 research build
+run-name: OEM118 ${{ inputs.profile }} @ ${{ github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Verified OEM source or isolated native LZ4 default experiment
+        type: choice
+        options:
+          - stock
+          - memory-lz4
+        default: stock
+      cache_probe:
+        description: Audit public CCTV18 cache in separate unprivileged job
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 330
+    env:
+      OEM118_PROFILE: ${{ inputs.profile }}
+      CCACHE_DISABLE: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Prepare runner
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Ruby /usr/local/share/boost /usr/local/share/powershell /usr/local/lib/node_modules/typescript
           sudo apt-get clean
           sudo apt-get update -qq
           sudo apt-get install -y -qq bc bison build-essential ca-certificates ccache cmake cpio curl file flex git jq libelf-dev libncurses-dev libssl-dev lz4 lzip python3 rsync unzip zip zlib1g-dev zstd gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
-          mkdir -p "$HOME/bin"
+          mkdir -p "$HOME/bin" evidence
           curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
           chmod +x "$HOME/bin/repo"
           echo "$HOME/bin" >> "$GITHUB_PATH"
-          git config --global user.name 'Fusion CI'
-          git config --global user.email 'fusion-ci@users.noreply.github.com'
-          df -h
-      - name: Build complete OEM candidate
-        run: bash scripts/build-oem-container.sh
+          git config --global user.name 'Charon CI'
+          git config --global user.email 'charon-ci@users.noreply.github.com'
+          df -h | tee evidence/runner-disk.txt
+      - name: Pinned OEM build
+        run: python3 scripts/disk-guard-118.py --evidence evidence -- bash scripts/build-oem-118.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: oem-container-build-evidence
+          name: oem118-build-evidence
           path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  cache-probe:
+    if: inputs.cache_probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and inventory public cache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd ccache
+          mkdir -p cache-evidence
+          bash scripts/audit-cctv18-cache.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cctv18-cache-evidence
+          path: cache-evidence/
           if-no-files-found: warn
           retention-days: 14
