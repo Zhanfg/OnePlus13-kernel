@@ -6,18 +6,32 @@
 #include <grp.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/types.h>
 #include <sys/utsname.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+static int wait_child(pid_t pid)
+{
+	int status;
+	pid_t waited;
+
+	if (pid < 0)
+		return 125;
+	do {
+		waited = waitpid(pid, &status, 0);
+	} while (waited < 0 && errno == EINTR);
+	return waited == pid && WIFEXITED(status) ? WEXITSTATUS(status) : 125;
+}
+
 int main(void)
 {
 	const uid_t test_uid = 65534;
 	struct utsname kernel;
-	int serial, child_status, code = 1;
-	pid_t child, waited;
+	int serial, code = 1;
+	pid_t child;
 
 	if (getpid() != 1)
 		return 2;
@@ -40,12 +54,28 @@ int main(void)
 		execl("/sysvipc-smoke", "sysvipc-smoke", (char *)NULL);
 		_exit(127);
 	}
-	if (child > 0) {
-		do {
-			waited = waitpid(child, &child_status, 0);
-		} while (waited < 0 && errno == EINTR);
-		if (waited == child && WIFEXITED(child_status))
-			code = WEXITSTATUS(child_status);
+	code = wait_child(child);
+	if (code == 0) {
+		/* CAP_SYS_ADMIN is used only for ordinary namespace setup in this VM.
+		 * The original smoke test above remains unprivileged.
+		 */
+		if (mount("proc", "/proc", "proc", MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC,
+			  NULL) < 0) {
+			perror("FAIL: guest proc mount");
+			code = 125;
+		} else {
+			child = fork();
+			if (child == 0) {
+				execl("/sysvipc-namespace", "sysvipc-namespace",
+				      "--disposable-guest", (char *)NULL);
+				_exit(127);
+			}
+			code = wait_child(child);
+			if (umount("/proc") < 0) {
+				perror("FAIL: guest proc unmount");
+				code = 125;
+			}
+		}
 	}
 	dprintf(STDOUT_FILENO, "CHARON_SYSVIPC_GUEST result=%s child_exit=%d\n",
 		code == 0 ? "pass" : "fail", code);

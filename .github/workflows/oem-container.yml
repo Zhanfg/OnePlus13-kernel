@@ -32,7 +32,7 @@ on:
         type: boolean
         default: false
       sysvipc_guest:
-        description: Boot the isolated SYSVIPC-only Image in a network-free QEMU guest
+        description: Run SYSVIPC smoke and namespace tests on the isolated Image in QEMU
         type: boolean
         default: false
 permissions:
@@ -82,7 +82,7 @@ jobs:
       - name: Install disposable guest tooling
         if: inputs.sysvipc_guest
         run: sudo apt-get install -y -qq qemu-system-arm libc6-dev-arm64-cross
-      - name: Run non-root SYSVIPC test in the isolated ARM64 guest
+      - name: Run SYSVIPC smoke and namespace tests in the isolated ARM64 guest
         if: inputs.sysvipc_guest
         run: bash scripts/run-sysvipc-guest.sh "$(cat evidence/common-image.path)" evidence
       - uses: actions/upload-artifact@v4

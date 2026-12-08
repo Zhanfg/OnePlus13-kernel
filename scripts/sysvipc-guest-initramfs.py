@@ -13,13 +13,15 @@ def entry(name, mode, inode, data=b"", rmajor=0, rminor=0):
     return head + b"\0" * ((-len(head)) % 4) + data + b"\0" * ((-len(data)) % 4)
 
 
-def archive(init, smoke):
+def archive(init, smoke, namespace):
     return b"".join((
         entry("dev", stat.S_IFDIR | 0o755, 1),
         entry("dev/console", stat.S_IFCHR | 0o600, 2, rmajor=5, rminor=1),
         entry("dev/ttyAMA0", stat.S_IFCHR | 0o600, 3, rmajor=204, rminor=64),
         entry("init", stat.S_IFREG | 0o755, 4, init),
         entry("sysvipc-smoke", stat.S_IFREG | 0o755, 5, smoke),
+        entry("proc", stat.S_IFDIR | 0o555, 6),
+        entry("sysvipc-namespace", stat.S_IFREG | 0o755, 7, namespace),
         entry("TRAILER!!!", 0, 0),
     ))
 
@@ -34,7 +36,7 @@ def binary(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for parameter in ("init", "smoke", "output"):
+    for parameter in ("init", "smoke", "namespace", "output"):
         parser.add_argument(parameter, type=Path)
     args = parser.parse_args()
-    args.output.write_bytes(archive(binary(args.init), binary(args.smoke)))
+    args.output.write_bytes(archive(binary(args.init), binary(args.smoke), binary(args.namespace)))
