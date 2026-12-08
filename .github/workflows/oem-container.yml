@@ -1,5 +1,5 @@
 name: Charon 6.6.118 Fast / Debug / Full
-run-name: OEM118 ${{ inputs.profile }} @ ${{ github.ref_name }}
+run-name: Charon118 ${{ inputs.mode }} / ${{ inputs.profile }} @ ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
@@ -101,9 +101,9 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: .ccache-fast
-          key: charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
+          key: charon-strict-v2-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
           restore-keys: |
-            charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-
+            charon-strict-v2-118-2a4726b-r510928-${{ inputs.profile }}-
       - name: Build selected lane
         run: bash scripts/build-fast-118.sh
       - name: Save verified build cache
@@ -111,7 +111,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .ccache-fast
-          key: charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
+          key: charon-strict-v2-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
       - name: Collect diagnostics
         if: always()
         run: python3 scripts/collect-build-diagnostics.py evidence
