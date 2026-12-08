@@ -36,7 +36,15 @@ cfg="$common/arch/arm64/configs/gki_defconfig"
 cp "$cfg" "$e/oem.gki_defconfig"
 if [[ "$profile" == memory-lz4 ]]; then
  # A single native choice change; preserve zram/zsmalloc as modules and OEM ABI protections.
- "$common/scripts/config" --file "$cfg" --disable ZRAM_DEF_COMP_LZORLE --disable ZRAM_DEF_COMP_ZSTD --disable ZRAM_DEF_COMP_LZO --disable ZRAM_DEF_COMP_LZ4HC --disable ZRAM_DEF_COMP_842 --enable ZRAM_DEF_COMP_LZ4
+ python3 - "$cfg" <<'CONFIG'
+import sys
+from pathlib import Path
+p=Path(sys.argv[1]); s=p.read_text()
+anchor="CONFIG_ZRAM=m\n"
+assert s.count(anchor)==1, "unexpected OEM zram config"
+assert not any(l.startswith("CONFIG_ZRAM_DEF_COMP_") for l in s.splitlines()), "unexpected explicit compressor choice"
+p.write_text(s.replace(anchor, anchor+"CONFIG_ZRAM_DEF_COMP_LZ4=y\n", 1))
+CONFIG
 fi
 git -C "$common" diff -- arch/arm64/configs/gki_defconfig > "$e/memory-config.diff"
 ./kernel_platform/oplus/build/oplus_build_kernel.sh sun perf 2>&1 | tee "$e/build.log"
