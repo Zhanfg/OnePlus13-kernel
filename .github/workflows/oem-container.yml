@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab]
         default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -179,3 +179,57 @@ jobs:
           path: toolchain-evidence/
           retention-days: 14
           if-no-files-found: warn
+
+
+  compiler-lab:
+    if: inputs.mode == 'compiler-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {id: clang18-control, major: '18', tune: generic}
+          - {id: clang19, major: '19', tune: generic}
+          - {id: clang19-oryon, major: '19', tune: oryon-1}
+          - {id: clang20, major: '20', tune: generic}
+    name: compiler-lab / ${{ matrix.id }}
+    env:
+      CHARON_MODE: fast
+      OEM118_PROFILE: stock
+      CHARON_CLANG_MAJOR: ${{ matrix.major }}
+      CHARON_TUNE: ${{ matrix.tune }}
+      CHARON_CCACHE_DIR: ${{ github.workspace }}/.ccache-compiler-lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p evidence
+          df -h > evidence/runner-disk.txt
+          nproc > evidence/runner-cpus.txt
+          free -h > evidence/runner-memory.txt
+      - name: Cold compiler comparison
+        run: bash scripts/build-fast-118.sh
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiler-${{ matrix.id }}-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: compiler-${{ matrix.id }}-unvalidated-image
+          path: outputs/
+          retention-days: 7
+          if-no-files-found: error

@@ -4,26 +4,28 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 w="$1"; e="$2"
 mkdir -p "$w" "$e"
 # Parse immutable metadata; do not source an executable configuration file.
-mapfile -t pin < <(python3 - "$root/sources/common-118.json" <<'PYLOCK'
+mapfile -t pin < <(python3 - "$root/sources/common-118.json" "${CHARON_CLANG_MAJOR:-18}" <<'PYLOCK'
 import json,re,sys
 d=json.load(open(sys.argv[1])); s=d["source"]; t=d["toolchain"]
 assert s["repository"]=="Zhanfg/Charon"
 assert re.fullmatch("[0-9a-f]{40}",s["commit"])
 assert re.fullmatch("[0-9a-f]{40}",s["tree"])
 assert t["base_url"]=="https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928"
-print(s["commit"]); print(s["tree"]); print(t["base_url"])
-for name in ("clang-r510928.zip","build-tools.zip"):
- h=t["assets"][name]; assert re.fullmatch("[0-9a-f]{64}",h); print(h)
+major=sys.argv[2]; c=d["compiler_candidates"][major]
+assert major in ("18","19","20")
+assert c["url"]=="https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/"+c["release"]+"/"+c["asset"]
+assert re.fullmatch("[0-9a-f]{64}",c["sha256"])
+print(s["commit"]); print(s["tree"]); print(t["base_url"]); print(c["sha256"]); print(t["assets"]["build-tools.zip"]); print(c["url"])
 PYLOCK
 )
-test "${#pin[@]}" = 5
+test "${#pin[@]}" = 6
 sha="${pin[0]}"; base="${pin[2]}"
 printf '%s\n' "$sha" > "$e/common.sha"
 printf '%s\n' "${pin[1]}" > "$e/common-tree.expected"
 cp "$root/sources/common-118.json" "$e/source-lock.json"
 # Wait for every download so an early failure cannot leave background workers.
 curl -fLsS --retry 3 --proto '=https' "https://codeload.github.com/Zhanfg/Charon/tar.gz/$sha" -o "$w/common.tar.gz" > "$e/common-download.log" 2>&1 & p1=$!
-aria2c --console-log-level=warn --summary-interval=0 -x 16 -s 16 -k 1M -d "$w" -o clang.zip "$base/clang-r510928.zip" > "$e/clang-download.log" 2>&1 & p2=$!
+aria2c --console-log-level=warn --summary-interval=0 -x 16 -s 16 -k 1M -d "$w" -o clang.zip "${pin[5]}" > "$e/clang-download.log" 2>&1 & p2=$!
 aria2c --console-log-level=warn --summary-interval=0 -x 16 -s 16 -k 1M -d "$w" -o tools.zip "$base/build-tools.zip" > "$e/tools-download.log" 2>&1 & p3=$!
 failed=0
 for pid in "$p1" "$p2" "$p3"; do wait "$pid" || failed=1; done
@@ -41,5 +43,13 @@ for name,expected in d["source"]["critical_blobs"].items():
  if actual!=expected:raise SystemExit("source blob mismatch: "+name)
 PYVERIFY
 unzip -q "$w/clang.zip" -d "$w/clang18"
+if [[ ! -x "$w/clang18/bin/clang" ]]; then
+ mapfile -t candidates < <(find "$w/clang18" -path '*/bin/clang')
+ test "${#candidates[@]}" = 1
+ test -x "${candidates[0]}"
+ printf '%s\n' "$(dirname "${candidates[0]}")" > "$w/compiler-bindir"
+else
+ printf '%s\n' "$w/clang18/bin" > "$w/compiler-bindir"
+fi
 unzip -q "$w/tools.zip" -d "$w"
 rm "$w/common.tar.gz" "$w/clang.zip" "$w/tools.zip"

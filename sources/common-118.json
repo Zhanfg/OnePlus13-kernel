@@ -68,5 +68,25 @@
       "sha": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
       "subject": "Delete .gitignore"
     }
-  ]
+  ],
+  "compiler_candidates": {
+    "18": {
+      "release": "LLVM-Clang18-r510928",
+      "asset": "clang-r510928.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928/clang-r510928.zip",
+      "sha256": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
+    },
+    "19": {
+      "release": "LLVM-Clang19-r536225",
+      "asset": "clang-r536225.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang19-r536225/clang-r536225.zip",
+      "sha256": "574ef505fa9222c24bb75a9c6592fd62ca546bd86267f73b5533ec38a239f0ea"
+    },
+    "20": {
+      "release": "LLVM-Clang20-r547379",
+      "asset": "clang-r547379.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang20-r547379/clang-r547379.zip",
+      "sha256": "3feb901c74b6e9326dcf9d8d09dd858b075f659d269cfe93acb1a0bf731d6954"
+    }
+  }
 }

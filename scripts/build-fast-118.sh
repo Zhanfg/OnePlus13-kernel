@@ -3,6 +3,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mode="${CHARON_MODE:-fast}"
 profile="${OEM118_PROFILE:-stock}"
+major="${CHARON_CLANG_MAJOR:-18}"
+tune="${CHARON_TUNE:-generic}"
+case "$major:$tune" in 18:generic|19:generic|19:oryon-1|20:generic) ;; *) exit 2;; esac
 case "$mode" in fast|debug) ;; *) exit 2;; esac
 case "$profile" in stock|memory-lz4) ;; *) exit 2;; esac
 e="$root/evidence"
@@ -24,12 +27,22 @@ cd "$w/common"
 test "$(awk '/^VERSION =/{print $3}' Makefile)" = 6
 test "$(awk '/^PATCHLEVEL =/{print $3}' Makefile)" = 6
 test "$(awk '/^SUBLEVEL =/{print $3}' Makefile)" = 118
-export PATH="$w/clang18/bin:$w/build-tools/bin:$w/build-tools/path/linux-x86:$PATH"
-test -x "$w/clang18/bin/clang"
+bindir="$(cat "$w/compiler-bindir")"
+export PATH="$bindir:$w/build-tools/bin:$w/build-tools/path/linux-x86:$PATH"
+test -x "$bindir/clang"
+test -x "$bindir/ld.lld"
+test "$(command -v clang)" = "$bindir/clang"
+test "$(command -v ld.lld)" = "$bindir/ld.lld"
 clang --version > "$e/clang.txt"
+grep -Eq "clang version $major[.]" "$e/clang.txt"
+printf '%s\n' "$major" > "$e/compiler-major.txt"
+printf '%s\n' "$tune" > "$e/tune.txt"
+if [[ "$tune" == oryon-1 ]]; then
+ clang --target=aarch64-linux-gnu -mtune=oryon-1 -Werror -x c -c /dev/null -o "$w/tune-test.o" 2>&1 | tee "$e/tune-probe.log"
+fi
 ld.lld --version > "$e/lld.txt"
 sha256sum "$(command -v clang)" "$(command -v ld.lld)" > "$e/compiler.sha256"
-export CCACHE_DIR="$root/.ccache-fast"
+export CCACHE_DIR="${CHARON_CCACHE_DIR:-$root/.ccache-fast}"
 export CCACHE_CONFIGPATH="$w/ccache.conf"
 printf '%s\n' 'compiler_check = content' 'max_size = 3G' 'compression = true' > "$CCACHE_CONFIGPATH"
 export CCACHE_BASEDIR="$w" CCACHE_COMPILERCHECK=content
@@ -43,6 +56,7 @@ cp "$cfg" "$e/source.gki_defconfig"
 python3 "$root/scripts/configure-memory-118.py" "$cfg" "$profile"
 diff -u "$e/source.gki_defconfig" "$cfg" > "$e/config.diff" || test "$?" = 1
 args=(ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- "CC=ccache clang" LD=ld.lld HOSTLD=ld.lld O=out)
+if [[ "$tune" == oryon-1 ]]; then args+=("KCFLAGS=-mtune=oryon-1"); fi
 make "${args[@]}" gki_defconfig 2>&1 | tee "$e/config.log"
 cp out/.config "$e/final.config"
 python3 "$root/scripts/check-oem118-memory.py" "$e/final.config" "$profile" | tee "$e/memory-validation.txt"
@@ -51,9 +65,9 @@ diff -u "$cfg" out/defconfig > "$e/savedefconfig.diff" || { cat "$e/savedefconfi
 endstage
 stage compile
 if [[ "$mode" == debug ]]; then
- make "${args[@]}" V=1 -j"$(nproc)" Image modules 2>&1 | tee "$e/build.log"
+ /usr/bin/time -v -o "$e/compile-time.txt" make "${args[@]}" V=1 -j"$(nproc)" Image modules 2>&1 | tee "$e/build.log"
 else
- make "${args[@]}" -j"$(nproc)" Image 2>&1 | tee "$e/build.log"
+ /usr/bin/time -v -o "$e/compile-time.txt" make "${args[@]}" -j"$(nproc)" Image 2>&1 | tee "$e/build.log"
 fi
 test -s out/arch/arm64/boot/Image
 mkdir -p "$root/outputs"
@@ -61,7 +75,8 @@ cp out/arch/arm64/boot/Image "$root/outputs/Image"
 sha256sum "$root/outputs/Image" > "$e/Image.sha256"
 bash scripts/extract-ikconfig "$root/outputs/Image" > "$e/image.config"
 python3 "$root/scripts/check-oem118-memory.py" "$e/image.config" "$profile" > "$e/image-validation.txt"
-for f in Module.symvers System.map modules.order modules.builtin; do
+stat -c %s "$root/outputs/Image" > "$e/Image.bytes"
+for f in Module.symvers vmlinux.symvers System.map modules.order modules.builtin; do
  if [[ -s "out/$f" ]]; then cp "out/$f" "$e/$f"; fi
 done
 endstage
