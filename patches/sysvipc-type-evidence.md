@@ -17,3 +17,12 @@ establish compatible CRCs, target firmware KMI, or device behavior.
 Compare both JSON reports, final IKCONFIG and the exported CRC evidence
 before selecting a next source-level experiment. The feature and hardening
 configuration are unchanged by enabling this evidence switch.
+
+The same opt-in now also emits `selected-btf-layout.json` from the build's
+own vmlinux, without archiving the executable or raw BTF. For task_struct,
+mm_struct and module, it records the size, member count and a canonical
+digest of direct member names and positions; the digest excludes BTF type
+IDs, which may be renumbered. The task_struct row also records whether
+sysvshm is present. Raw member definitions and positions are not emitted.
+This is direct layout evidence only, not a comparison of all transitive
+types or permission to accept different CRCs.

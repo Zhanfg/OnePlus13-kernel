@@ -54,9 +54,14 @@ fi
 if has_output vmlinux; then
   vmlinux="$(resolve_output vmlinux)"
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-  python3 "$script_dir/hash-elf-sections.py" "$vmlinux" > "$evidence/vmlinux-sections.json"
+  layout=()
+  if [[ "${3:-0}" == 1 ]]; then
+    layout=(--layout-output "$evidence/selected-btf-layout.json")
+  fi
+  python3 "$script_dir/hash-elf-sections.py" "${layout[@]}" "$vmlinux" > "$evidence/vmlinux-sections.json"
 fi
 if [[ "${3:-0}" == 1 ]]; then
+  test -s "$evidence/selected-btf-layout.json"
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   # Pinned OEM Kleaf declares this tree artifact from the same kernel build.
   python3 "$script_dir/summarize-genksyms.py" \
