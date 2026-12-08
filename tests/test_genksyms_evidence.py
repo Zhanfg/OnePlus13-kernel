@@ -66,5 +66,5 @@ class GenksymsEvidenceTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/oem-container.yml").read_text()
         runner = (ROOT / "scripts/build-oem-container.sh").read_text()
         self.assertIn("        type: boolean\n        default: false\n", workflow)
-        self.assertIn("0:*|1:prefeature-kmi-control|1:sysvipc-only-kmi-control)", runner)
+        self.assertIn("0:*|1:prefeature-kmi-control|1:sysvipc-only-kmi-control|1:sysvipc-task-storage)", runner)
         self.assertIn('test "$(cat "$e/kmi-symtypes-requested.txt")" = "$symtypes"', runner)

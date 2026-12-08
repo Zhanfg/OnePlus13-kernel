@@ -43,3 +43,13 @@ host smoke harness as uid/gid 65534. The archive keeps bounded pass/failure
 markers, not Image, initramfs or raw console output. Passing the guest test
 does not demonstrate PJZ110 boot, shipping vendor module compatibility,
 namespace lifecycle coverage, or Android platform behavior.
+
+The isolated `sysvipc-task-storage` profile selects an experimental Charon
+revision with the same SYSVIPC features on. It tests moving per-task IPC state
+into the same allocation after the runtime vendor area, without adding fields
+to the module-visible task_struct or changing CRC generation, usercopy or
+signing. Guest mode on this profile requires two independent successful boots
+of the same Image: no vendor padding and an explicit nonzero vendor padding.
+The private allocator must confirm the expected mode in each boot. Compare
+the exact export table and anchored direct layout against the pre-feature
+control; no name- or size-only comparison can authorize a merge or flash.

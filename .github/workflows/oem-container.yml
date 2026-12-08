@@ -20,6 +20,7 @@ on:
           - pid-only-kmi-control
           - ipc-checkpoint-kmi-control
           - sysvipc-only-kmi-control
+          - sysvipc-task-storage
           - full-no-sysvipc-kmi-control
           - bridge-netfilter-kmi-control
           - cgroup-kmi-control

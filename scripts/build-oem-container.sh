@@ -48,6 +48,11 @@ case "$profile" in
     common_sha=5e2f53a96a0c34825e1762e1bd67769af0206e5f
     defconfig_blob=a6d81a2551be423414266122e0f3fc7090de6996
     ;;
+  sysvipc-task-storage)
+    manifest=manifests/oem-sysvipc-task-storage-pinned.xml
+    common_sha=ce53016284f1d5a8f812a3f2d3f31808f4e0edbd
+    defconfig_blob=8658de41e2d747a0c815416b74d2e226ca1a3027
+    ;;
   full-no-sysvipc-kmi-control)
     manifest=manifests/oem-full-no-sysvipc-kmi-control-pinned.xml
     common_sha=9cd1708731b5fa0437d7c308399c9c4584c1af87
@@ -79,12 +84,12 @@ case "$profile" in official-hibernate-control|official-hibernate-dma-control) hi
 case "$profile" in official-dma-control|official-hibernate-dma-control) dma=1;; esac
 symtypes="${OEM_KMI_SYMTYPES:-0}"
 case "$symtypes:$profile" in
-  0:*|1:prefeature-kmi-control|1:sysvipc-only-kmi-control) ;;
+  0:*|1:prefeature-kmi-control|1:sysvipc-only-kmi-control|1:sysvipc-task-storage) ;;
   *) printf 'Symtypes collection requires the pre-feature or SYSVIPC profile.\n' >&2; exit 2;;
 esac
 case "${OEM_SYSVIPC_GUEST:-0}:$profile" in
-  0:*|1:sysvipc-only-kmi-control) ;;
-  *) printf 'The guest smoke requires the SYSVIPC-only control.\n' >&2; exit 2;;
+  0:*|1:sysvipc-only-kmi-control|1:sysvipc-task-storage) ;;
+  *) printf 'The guest smoke requires an isolated SYSVIPC control.\n' >&2; exit 2;;
 esac
 isolated=0
 if [[ "$profile" == candidate-common || -n "$defconfig_blob" ]]; then

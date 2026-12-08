@@ -38,9 +38,27 @@ class GuestInitramfs(unittest.TestCase):
         build = (ROOT / "scripts/build-oem-container.sh").read_text()
         runner = (ROOT / "scripts/run-sysvipc-guest.sh").read_text()
         self.assertIn("      sysvipc_guest:\n", workflow)
-        self.assertIn("0:*|1:sysvipc-only-kmi-control)", build)
+        self.assertIn("0:*|1:sysvipc-only-kmi-control|1:sysvipc-task-storage)", build)
         self.assertLess(workflow.index("Build complete OEM source"),
                         workflow.index("Run non-root SYSVIPC test in the isolated ARM64 guest"))
         self.assertIn("-nic none", runner)
         self.assertNotIn("-drive", runner)
         self.assertIn("result=pass child_exit=0", runner)
+
+    def test_experimental_profile_alters_only_the_common_source_pin(self):
+        import xml.etree.ElementTree as ET
+        old_name = "oem-sysvipc-only-kmi-control-pinned.xml"
+        new_name = "oem-sysvipc-task-storage-pinned.xml"
+        old, new = [ET.parse(ROOT / "manifests" / key).getroot() for key in (old_name, new_name)]
+        self.assertEqual(len(new.findall("project")), len(old.findall("project")))
+        for parent in (old, new):
+            common = parent.find("./project[@path='kernel_platform/common']")
+            self.assertIsNotNone(common)
+            self.assertEqual(common.get("name"), "Charon")
+            common.attrib.pop("revision")
+            common.attrib.pop("upstream")
+        self.assertEqual(ET.tostring(old), ET.tostring(new))
+        runner = (ROOT / "scripts/run-sysvipc-guest.sh").read_text()
+        self.assertIn("modes=(off on)", runner)
+        self.assertIn("android_arch_task_struct_size=64", runner)
+        self.assertIn("vendor padding $padding", runner)
