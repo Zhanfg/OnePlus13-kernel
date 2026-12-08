@@ -82,6 +82,10 @@ case "$symtypes:$profile" in
   0:*|1:prefeature-kmi-control|1:sysvipc-only-kmi-control) ;;
   *) printf 'Symtypes collection requires the pre-feature or SYSVIPC profile.\n' >&2; exit 2;;
 esac
+case "${OEM_SYSVIPC_GUEST:-0}:$profile" in
+  0:*|1:sysvipc-only-kmi-control) ;;
+  *) printf 'The guest smoke requires the SYSVIPC-only control.\n' >&2; exit 2;;
+esac
 isolated=0
 if [[ "$profile" == candidate-common || -n "$defconfig_blob" ]]; then
   isolated=1

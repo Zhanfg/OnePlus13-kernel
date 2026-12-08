@@ -1,0 +1,46 @@
+import importlib.util
+from pathlib import Path
+import stat
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("initramfs", ROOT / "scripts/sysvipc-guest-initramfs.py")
+PACK = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PACK)
+
+
+class GuestInitramfs(unittest.TestCase):
+    def test_newc_contains_only_the_two_executables_and_ephemeral_console_nodes(self):
+        blob = PACK.archive(b"init", b"smoke")
+        self.assertEqual(blob, PACK.archive(b"init", b"smoke"))
+        pos = 0
+        records = {}
+        while pos < len(blob):
+            self.assertEqual(blob[pos:pos+6], b"070701")
+            fields = [int(blob[start:start+8], 16) for start in range(pos+6, pos+110, 8)]
+            _, mode, uid, gid, _, _, size, _, _, major, minor, namesize, _ = fields
+            self.assertEqual((uid, gid), (0, 0))
+            name = blob[pos+110:pos+110+namesize-1].decode("ascii")
+            pos = (pos+110+namesize+3) & ~3
+            data = blob[pos:pos+size]
+            pos = (pos+size+3) & ~3
+            records[name] = (mode, major, minor, data)
+        self.assertEqual(set(records), {"dev", "dev/console", "dev/ttyAMA0", "init",
+                                        "sysvipc-smoke", "TRAILER!!!"})
+        self.assertEqual(records["dev/console"], (stat.S_IFCHR | 0o600, 5, 1, b""))
+        self.assertEqual(records["dev/ttyAMA0"], (stat.S_IFCHR | 0o600, 204, 64, b""))
+        self.assertEqual(records["init"], (stat.S_IFREG | 0o755, 0, 0, b"init"))
+        self.assertEqual(records["sysvipc-smoke"][-1], b"smoke")
+
+    def test_guest_is_explicit_opt_in_after_compile(self):
+        workflow = (ROOT / ".github/workflows/oem-container.yml").read_text()
+        build = (ROOT / "scripts/build-oem-container.sh").read_text()
+        runner = (ROOT / "scripts/run-sysvipc-guest.sh").read_text()
+        self.assertIn("      sysvipc_guest:\n", workflow)
+        self.assertIn("0:*|1:sysvipc-only-kmi-control)", build)
+        self.assertLess(workflow.index("Build complete OEM source"),
+                        workflow.index("Run non-root SYSVIPC test in the isolated ARM64 guest"))
+        self.assertIn("-nic none", runner)
+        self.assertNotIn("-drive", runner)
+        self.assertIn("result=pass child_exit=0", runner)

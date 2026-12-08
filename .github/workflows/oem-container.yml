@@ -30,6 +30,10 @@ on:
         description: Collect bounded type evidence for the pre-feature or SYSVIPC control
         type: boolean
         default: false
+      sysvipc_guest:
+        description: Boot the isolated SYSVIPC-only Image in a network-free QEMU guest
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -39,6 +43,7 @@ jobs:
     env:
       OEM_BUILD_PROFILE: ${{ inputs.profile || 'candidate' }}
       OEM_KMI_SYMTYPES: ${{ inputs.kmi_symtypes && '1' || '0' }}
+      OEM_SYSVIPC_GUEST: ${{ inputs.sysvipc_guest && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,6 +78,12 @@ jobs:
         env:
           CCACHE_DISABLE: "1"
         run: python3 scripts/disk-guard.py --evidence evidence -- bash scripts/build-oem-container.sh build "$OEM_BUILD_PROFILE"
+      - name: Install disposable guest tooling
+        if: inputs.sysvipc_guest
+        run: sudo apt-get install -y -qq qemu-system-arm libc6-dev-arm64-cross
+      - name: Run non-root SYSVIPC test in the isolated ARM64 guest
+        if: inputs.sysvipc_guest
+        run: bash scripts/run-sysvipc-guest.sh "$(cat evidence/common-image.path)" evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:

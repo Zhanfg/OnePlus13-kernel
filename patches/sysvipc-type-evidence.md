@@ -34,3 +34,12 @@ wake_up_process and module_layout, respectively, and mm_struct through the
 selected task's mm member. If a reference is missing or ambiguous, no layout
 is selected for that anchor; the diagnostic does not choose a record by
 name or order alone.
+
+Separately, `sysvipc_guest=true` is an explicit opt-in on the SYSVIPC-only
+isolated common profile. Once final Image config checks pass, QEMU boots
+that exact Image on a disposable ARM64 virt board without disks or a NIC.
+A minimal initramfs creates only guest console nodes and runs the same
+host smoke harness as uid/gid 65534. The archive keeps bounded pass/failure
+markers, not Image, initramfs or raw console output. Passing the guest test
+does not demonstrate PJZ110 boot, shipping vendor module compatibility,
+namespace lifecycle coverage, or Android platform behavior.
