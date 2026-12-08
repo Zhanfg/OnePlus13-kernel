@@ -26,3 +26,11 @@ IDs, which may be renumbered. The task_struct row also records whether
 sysvshm is present. Raw member definitions and positions are not emitted.
 This is direct layout evidence only, not a comparison of all transitive
 types or permission to accept different CRCs.
+
+Linux BTF can contain several complete type records with the same name. The
+report keeps their distinct structural summaries and the original record
+count. It identifies the task and module through the first parameter of
+wake_up_process and module_layout, respectively, and mm_struct through the
+selected task's mm member. If a reference is missing or ambiguous, no layout
+is selected for that anchor; the diagnostic does not choose a record by
+name or order alone.

@@ -3,6 +3,7 @@ import importlib.util
 import json
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -22,9 +23,11 @@ class LayoutEvidence(unittest.TestCase):
         source = root / f"{stem}.c"
         binary = root / f"{stem}.o"
         source.write_text(
-            f"struct task_struct {{ int first; {field} int last; }} task_obj;\n"
             "struct mm_struct { long sample; } mm_obj;\n"
+            f"struct task_struct {{ int first; {field} struct mm_struct *mm; int last; }} task_obj;\n"
             "struct module { int init; } mod_obj;\n"
+            "void module_layout(struct module *m) { m->init = 0; }\n"
+            "int wake_up_process(struct task_struct *t) { return t->first; }\n"
             'const char ro[] = "fixture";\nint main(void) { return task_obj.first; }\n' + extra
         )
         run = subprocess.run(["gcc", "-gbtf", "-c", source, "-o", binary], text=True, capture_output=True)
@@ -49,10 +52,10 @@ class LayoutEvidence(unittest.TestCase):
                                        "struct extra { double x; } extra_obj;"))
             c = self.report(self.build(root, "c", "unsigned flag:3; long sysvshm;"))
             self.assertEqual(a, b)
-            self.assertFalse(a["task_struct"]["sysvshm_present"])
-            self.assertTrue(c["task_struct"]["sysvshm_present"])
-            self.assertNotEqual(a["task_struct"]["member_layout_sha256"],
-                                c["task_struct"]["member_layout_sha256"])
+            self.assertFalse(a["task_struct"]["anchored_layout"]["sysvshm_present"])
+            self.assertTrue(c["task_struct"]["anchored_layout"]["sysvshm_present"])
+            self.assertNotEqual(a["task_struct"]["anchored_layout"]["member_layout_sha256"],
+                                c["task_struct"]["anchored_layout"]["member_layout_sha256"])
             self.assertEqual(a["mm_struct"], c["mm_struct"])
             self.assertNotIn("bit_offset", json.dumps(c))
 
@@ -76,3 +79,39 @@ class BtfBounds(unittest.TestCase):
         for payload in (b"A" * 40, b"\x9f\xeb\x01\x00" + b"\xff" * 40):
             with self.assertRaises(ValueError):
                 BTF.summarize_btf(payload)
+
+    def test_duplicate_struct_names_are_not_resolved_by_order(self):
+        strings = bytearray(b"\0")
+        types = bytearray()
+
+        def name(txt):
+            if not txt:
+                return 0
+            offset = len(strings)
+            strings.extend(txt.encode("ascii") + b"\0")
+            return offset
+
+        def kind(n, tag="", ref=0, entries=()):
+            types.extend(struct.pack("<III", name(tag), (n << 24) | len(entries), ref))
+            for entry in entries:
+                types.extend(struct.pack("<" + "I" * len(entry), *entry))
+
+        kind(4, "task_struct", 8, [(name("first"), 0, 0)])  # unreferenced variant id 1
+        kind(4, "task_struct", 24, [(name("sysvshm"), 0, 0), (name("mm"), 4, 64)])
+        kind(4, "mm_struct", 8, [(name("sample"), 0, 0)])
+        kind(2, ref=3)
+        kind(4, "module", 8, [(name("init"), 0, 0)])
+        kind(2, ref=2)
+        kind(13, entries=[(name("t"), 6)])
+        kind(12, "wake_up_process", 7)
+        header = struct.pack("<HBBIIIII", 0xEB9F, 1, 0, 24, 0, len(types),
+                             len(types), len(strings))
+        model = BTF.summarize_btf(header + types + strings)
+        task = model["task_struct"]
+        self.assertEqual(task["named_record_count"], 2)
+        self.assertEqual(len(task["variants"]), 2)
+        self.assertEqual(task["anchored_layout"]["size_bytes"], 24)
+        self.assertTrue(task["anchored_layout"]["sysvshm_present"])
+        self.assertEqual(model["mm_struct"]["anchor_status"], "unique_layout")
+        self.assertEqual(model["module"]["anchor_status"], "unavailable")
+        self.assertIsNone(model["module"]["anchored_layout"])
