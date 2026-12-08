@@ -26,6 +26,10 @@ on:
           - remaining-features-kmi-control
         default: candidate
         required: true
+      kmi_symtypes:
+        description: Collect bounded type evidence for the pre-feature or SYSVIPC control
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -34,6 +38,7 @@ jobs:
     timeout-minutes: 330
     env:
       OEM_BUILD_PROFILE: ${{ inputs.profile || 'candidate' }}
+      OEM_KMI_SYMTYPES: ${{ inputs.kmi_symtypes && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:

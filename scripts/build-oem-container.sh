@@ -77,6 +77,11 @@ case "$profile" in
 esac
 case "$profile" in official-hibernate-control|official-hibernate-dma-control) hibernate=1;; esac
 case "$profile" in official-dma-control|official-hibernate-dma-control) dma=1;; esac
+symtypes="${OEM_KMI_SYMTYPES:-0}"
+case "$symtypes:$profile" in
+  0:*|1:prefeature-kmi-control|1:sysvipc-only-kmi-control) ;;
+  *) printf 'Symtypes collection requires the pre-feature or SYSVIPC profile.\n' >&2; exit 2;;
+esac
 isolated=0
 if [[ "$profile" == candidate-common || -n "$defconfig_blob" ]]; then
   isolated=1
@@ -90,6 +95,7 @@ if [[ "$phase" != build ]]; then
 test ! -e .repo
 printf '%s\n' "$control_sha" > "$e/control.sha"
 printf '%s\n' "$profile" > "$e/build-profile.txt"
+printf '%s\n' "$symtypes" > "$e/kmi-symtypes-requested.txt"
 repo init -u https://github.com/Zhanfg/OnePlus13-kernel.git -b "$control_sha" -m "$manifest" --depth=1
 fi
 verify_manifest() {
@@ -126,6 +132,7 @@ fi
 if [[ "$phase" == build ]]; then
   test "$(cat "$e/sync.ok")" = "$control_sha"
   test "$(cat "$e/build-profile.txt")" = "$profile"
+  test "$(cat "$e/kmi-symtypes-requested.txt")" = "$symtypes"
 fi
 for p in "$common" "$msm"; do
   if ! git -C "$p" tag --points-at HEAD | grep -q '^abogki'; then
@@ -165,7 +172,7 @@ if (( isolated )); then
   # Compile the pinned common commit in isolation; never enter the OEM header overlay.
   (
     cd "$PWD/kernel_platform"
-    bash "$root/scripts/build-candidate-common.sh" "$e" "$PWD/../bazel-cache"
+    bash "$root/scripts/build-candidate-common.sh" "$e" "$PWD/../bazel-cache" "$symtypes"
   ) 2>&1 | tee "$e/build.log"
   image="$(cat "$e/common-image.path")"
 else

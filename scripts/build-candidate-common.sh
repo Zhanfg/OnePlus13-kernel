@@ -5,6 +5,9 @@ cache="$2"
 target=//common:kernel_aarch64
 bazel=(tools/bazel "--output_user_root=$cache")
 flags=(--config=stamp --nozstd_dwarf_compression)
+if [[ "${3:-0}" == 1 ]]; then
+  flags+=(--kbuild_symtypes)
+fi
 printf '%s\n' "$target" > "$evidence/common-build-target.txt"
 "${bazel[@]}" build "${flags[@]}" "$target"
 "${bazel[@]}" cquery "${flags[@]}" --output=files "$target" > "$evidence/common-outputs.txt"
@@ -52,4 +55,10 @@ if has_output vmlinux; then
   vmlinux="$(resolve_output vmlinux)"
   script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   python3 "$script_dir/hash-elf-sections.py" "$vmlinux" > "$evidence/vmlinux-sections.json"
+fi
+if [[ "${3:-0}" == 1 ]]; then
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  # Pinned OEM Kleaf declares this tree artifact from the same kernel build.
+  python3 "$script_dir/summarize-genksyms.py" \
+    bazel-bin/common/kernel_aarch64/symtypes > "$evidence/selected-symtypes.json"
 fi
