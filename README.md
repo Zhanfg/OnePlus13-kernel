@@ -14,3 +14,20 @@ Main is the current control plane. See [branch inventory](BRANCHES.md) for archi
 ## Version
 
 Current development version: **0.1.0-dev**. No release. See [VERSIONING.md](VERSIONING.md).
+
+## Compare official OEM build evidence
+
+Verify each downloaded GitHub Actions ZIP against its published SHA-256 before
+extracting. Then compare the baseline `official-control` against an official
+hibernation, DMA, or combined diagnostic:
+
+```sh
+python3 scripts/compare-build-evidence.py --official-transplants baseline-dir transplant-dir
+```
+
+This verifies the pinned ColorOS 16 manifest, 4K dist evidence, and required
+replay digests. It compares the final config (allowing only the expected DMA
+selector), the full export-table bytes, and the module-load list. Exit codes: 0
+matches, 1 differs, 2 invalid or missing evidence. This does not verify the ZIP
+or Image itself or establish device compatibility. The existing default
+comparison still targets isolated Charon common builds.
