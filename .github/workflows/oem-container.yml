@@ -1,8 +1,13 @@
-name: Charon OEM 6.6.118 research build
+name: Charon 6.6.118 Fast / Debug / Full
 run-name: OEM118 ${{ inputs.profile }} @ ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Build lane
+        type: choice
+        options: [fast, debug, full]
+        default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
         type: choice
@@ -13,11 +18,12 @@ on:
       cache_probe:
         description: Audit public CCTV18 cache in separate unprivileged job
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
 jobs:
   build:
+    if: inputs.mode == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     env:
@@ -42,6 +48,9 @@ jobs:
           df -h | tee evidence/runner-disk.txt
       - name: Pinned OEM build
         run: python3 scripts/disk-guard-118.py --evidence evidence -- bash scripts/build-oem-118.sh
+      - name: Collect full-build diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -70,3 +79,64 @@ jobs:
           path: cache-evidence/
           if-no-files-found: warn
           retention-days: 14
+
+  fast-debug:
+    if: inputs.mode == 'fast' || inputs.mode == 'debug'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      CHARON_MODE: ${{ inputs.mode }}
+      OEM118_PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves
+          mkdir -p evidence
+          df -h > evidence/runner-disk.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-fast
+          key: charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
+          restore-keys: |
+            charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-
+      - name: Build selected lane
+        run: bash scripts/build-fast-118.sh
+      - name: Save verified build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache-fast
+          key: charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charon-${{ inputs.mode }}-evidence
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload research Image
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charon-${{ inputs.mode }}-unvalidated-image
+          path: outputs/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Upload debug symbols and modules
+        if: always() && inputs.mode == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: charon-debug-symbols-and-modules
+          path: debug-outputs/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: warn
