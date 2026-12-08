@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare isolated 4K OEM CI evidence without needing kernel binaries."""
+"""Compare 4K CI evidence without needing kernel binaries."""
 
 import argparse
 import hashlib
@@ -129,12 +129,108 @@ def compare(left, right):
     return rows
 
 
+
+OEM_MANIFEST = "6c6535f21be0adad0f5358cd83c74656f5f81bee8a384416099bcccfe865eecb"
+OEM_IMAGE = "/kernel_platform/out/msm-kernel-sun-perf/dist/Image"
+DMA_OPTION = b"CONFIG_ARCH_HAS_BATCHED_DMA_SYNC"
+REPLAY_DIGESTS = {
+    "hibernate": "89c050e5f3041359443ce0ce94c463772f626b58184afed6dd74cc3f0391e6e1",
+    "dma": "d763363fa9180c15e2d10f974c814844fe478de9c6e33f5810452563e6d28a08",
+}
+OEM_PROFILES = {
+    "official-control": (),
+    "official-hibernate-control": ("hibernate",),
+    "official-dma-control": ("dma",),
+    "official-hibernate-dma-control": ("hibernate", "dma"),
+}
+
+
+def load_oem(directory):
+    control = field(directory, "control.sha")
+    if re.fullmatch(r"[0-9a-f]{40}", control) is None or field(directory, "sync.ok") != control:
+        raise ValueError(f"{directory}: invalid or unpaired control commit")
+    profile = field(directory, "build-profile.txt")
+    if profile not in OEM_PROFILES:
+        raise ValueError(f"{directory}: unexpected OEM profile")
+    if hashlib.sha256(read(directory, "resolved.xml")).hexdigest() != OEM_MANIFEST:
+        raise ValueError(f"{directory}: not the pinned official resolved manifest")
+    image = SHA256_LINE.fullmatch(field(directory, "Image.sha256"))
+    if not image or not image[2].endswith(OEM_IMAGE):
+        raise ValueError(f"{directory}: Image evidence is not from the 4K OEM dist")
+    config = read(directory, "final.config", max_bytes=1024 * 1024)
+    lines = config.splitlines(keepends=True)
+
+    def declarations(key):
+        return [line.rstrip(b"\r\n") for line in lines
+                if line.startswith(key + b"=") or line.rstrip(b"\r\n") == b"# " + key + b" is not set"]
+
+    for key in (b"CONFIG_ARM64_4K_PAGES", b"CONFIG_SCHED_CLASS_EXT", b"CONFIG_MODVERSIONS",
+                b"CONFIG_MODULE_SIG", b"CONFIG_MODULE_SIG_PROTECT", b"CONFIG_SECURITY_SELINUX"):
+        if declarations(key) != [key + b"=y"]:
+            raise ValueError(f"{directory}: expected unique {key.decode()}=y")
+    dma = "dma" in OEM_PROFILES[profile]
+    if declarations(DMA_OPTION) != ([DMA_OPTION + b"=y"] if dma else []):
+        raise ValueError(f"{directory}: invalid DMA declaration for profile")
+    if dma:
+        config = b"".join(line for line in lines if line.rstrip(b"\r\n") != DMA_OPTION + b"=y")
+
+    replay = {}
+    for kind, expected in REPLAY_DIGESTS.items():
+        name = f"{kind}-transplant-blobs.tsv"
+        path = directory / name
+        if kind in OEM_PROFILES[profile]:
+            digest = hashlib.sha256(read(directory, name, max_bytes=8192)).hexdigest()
+            if digest != expected:
+                raise ValueError(f"{directory}: unexpected {kind} replay digest")
+            replay[kind] = digest
+        elif path.exists() or path.is_symlink():
+            raise ValueError(f"{directory}: unexpected {kind} replay file")
+    exports = read(directory, "Module.symvers")
+    if hashlib.sha256(exports).hexdigest() != recorded_digest(directory, "Module.symvers"):
+        raise ValueError(f"{directory}: Module.symvers checksum mismatch")
+    modules_load = read(directory, "modules.load", max_bytes=1024 * 1024)
+    return {
+        "control": control, "profile": profile, "config": config,
+        "exports": exports, "modules_load": modules_load, "replay": replay,
+        "reported_image_sha256": image[1],
+    }
+
+
+def compare_oem(left, right):
+    if left["profile"] != "official-control" or right["profile"] == "official-control":
+        raise ValueError("expected official-control baseline followed by an official transplant profile")
+    comparisons = {
+        "config_except_expected_dma_option": left["config"] == right["config"],
+        "module_symvers_bytes": left["exports"] == right["exports"],
+        "modules_load_bytes": left["modules_load"] == right["modules_load"],
+    }
+    return {
+        "mode": "official-transplants",
+        "scope": "Pinned ColorOS 16 OEM text-evidence comparison, not independent Image "
+                 "verification, target KMI, runtime, or release acceptance.",
+        "artifact_zip_digests_verified": False,
+        "resolved_manifest_sha256": OEM_MANIFEST,
+        "left": {key: left[key] for key in ("control", "profile", "reported_image_sha256")},
+        "right": {key: right[key] for key in ("control", "profile", "reported_image_sha256")},
+        "replayed_source_digests": right["replay"],
+        "export_rows": {"left": len(left["exports"].splitlines()),
+                        "right": len(right["exports"].splitlines())},
+        "comparisons": {name: "match" if ok else "different" for name, ok in comparisons.items()},
+    }, int(not all(comparisons.values()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path)
+    parser.add_argument("--official-transplants", action="store_true",
+                        help="compare verified local OEM evidence, not isolated common builds")
     args = parser.parse_args()
     try:
+        if args.official_transplants:
+            report, status = compare_oem(load_oem(args.left), load_oem(args.right))
+            print(json.dumps(report, indent=2))
+            return status
         left, right = load(args.left), load(args.right)
         rows = compare(left, right)
         sections = compare_elf_reports(left["elf_sections"], right["elf_sections"])
