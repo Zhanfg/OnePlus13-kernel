@@ -24,6 +24,12 @@ bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
 endstage
 stage configure
 cd "$w/common"
+if [[ "${CHARON_ABI_VARIANT:-native}" == annotation ]]; then
+ test "$major" = 20
+ git apply --check "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch"
+ git apply "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch"
+ cp "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch" "$e/annotation-experiment.patch"
+fi
 test "$(awk '/^VERSION =/{print $3}' Makefile)" = 6
 test "$(awk '/^PATCHLEVEL =/{print $3}' Makefile)" = 6
 test "$(awk '/^SUBLEVEL =/{print $3}' Makefile)" = 118
@@ -56,6 +62,7 @@ cp "$cfg" "$e/source.gki_defconfig"
 python3 "$root/scripts/configure-memory-118.py" "$cfg" "$profile"
 diff -u "$e/source.gki_defconfig" "$cfg" > "$e/config.diff" || test "$?" = 1
 args=(ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- "CC=ccache clang" LD=ld.lld HOSTLD=ld.lld O=out)
+if [[ "${CHARON_ABI_LAB:-0}" == 1 ]]; then args+=("KBUILD_SYMTYPES=1"); fi
 if [[ "$tune" == oryon-1 ]]; then args+=("KCFLAGS=-mtune=oryon-1"); fi
 make "${args[@]}" gki_defconfig 2>&1 | tee "$e/config.log"
 cp out/.config "$e/final.config"
@@ -82,6 +89,18 @@ done
 endstage
 if [[ "$mode" == debug ]]; then
  stage modules-install
+ if [[ "${CHARON_ABI_LAB:-0}" == 1 ]]; then
+  test -s out/Module.symvers
+  mkdir -p "$e/symtypes"
+  find out/drivers/interconnect out/io_uring -type f -name '*.symtypes' -print0 | while IFS= read -r -d '' f; do
+   cp --parents "$f" "$e/symtypes/"
+  done
+  test -n "$(find "$e/symtypes" -type f -print -quit)"
+  for typ in icc_onecell_data icc_node icc_path io_uring_cmd io_kiocb io_ring_ctx; do
+   printf '\n=== %s ===\n' "$typ" >> "$e/layout.txt"
+   pahole -C "$typ" out/vmlinux >> "$e/layout.txt" 2>&1 || printf 'type inspection unavailable\n' >> "$e/layout.txt"
+  done
+ fi
  make "${args[@]}" V=1 -j"$(nproc)" INSTALL_MOD_PATH="$w/install" modules_install 2>&1 | tee "$e/install.log"
  test -s out/vmlinux
  test -s out/Module.symvers
