@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, abi-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, abi-lab]
         default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -304,6 +304,41 @@ jobs:
           path: pgo-candidate/
           retention-days: 7
           if-no-files-found: error
+
+  pgo-replay-18:
+    if: inputs.mode == 'pgo-replay-18'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48113896999
+          github-token: ${{ github.token }}
+          path: pgo-replay/
+      - name: Prepare same-runner comparison
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Verify existing compiler and run Clang 18 vs 19 ABBA replay
+        run: bash scripts/build-pgo-118.sh replay-18
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clang18-vs-pgo19-replay-evidence
+          path: pgo-evidence/
+          retention-days: 7
+          if-no-files-found: warn
 
   abi-lab:
     if: inputs.mode == 'abi-lab'

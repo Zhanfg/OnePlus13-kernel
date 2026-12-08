@@ -1,30 +1,43 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-phase="${1:?train or optimize}"
-case "$phase" in train|optimize) ;; *) exit 2;; esac
+phase="${1:?train, optimize or replay-18}"
+case "$phase" in train|optimize|replay-18) ;; *) exit 2;; esac
 e="$root/pgo-evidence"
 w="$root/pgo-work"
 mkdir -p "$e" "$w"
 stage=prepare
 start=$SECONDS
 trap 'rc=$?; printf "%s\t%s\t%s\n" "$stage" "$rc" "$((SECONDS-start))" > "$e/exit.tsv"; df -h > "$e/disk-final.txt"; exit "$rc"' EXIT
-export CHARON_CLANG_MAJOR=19
+if [[ "$phase" == replay-18 ]]; then
+ stage=replay-artifact
+ archive="$root/pgo-replay/clang-lld-pgo.tar.zst"
+ # Independently verified archive from this repository's successful run 48113896999.
+ # Never trust the checksum file shipped alongside its own candidate.
+ printf '%s  %s\n' ab6615a62c46291ff5d1fc7ee5d2006c5079cd1f79edaa2c236a8614c5d9d829 "$archive" |
+   sha256sum -c > "$e/replay-archive-validation.txt"
+ export CHARON_CLANG_MAJOR=18 CCACHE_DISABLE=1
+else
+ export CHARON_CLANG_MAJOR=19
+fi
+stage=prepare
 bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
 bootstrap="$(cat "$w/compiler-bindir")"
 export PATH="$bootstrap:$w/build-tools/bin:$w/build-tools/path/linux-x86:$PATH"
 "$bootstrap/clang" --version | tee "$e/bootstrap.txt"
-grep -q b3a530ec6537146650e42be89f1089e9a3588460 "$e/bootstrap.txt"
-test -x "$bootstrap/llvm-profdata"
-test -x "$bootstrap/ld.lld"
-stage=llvm-source
-git init -q "$w/llvm-source"
-git -C "$w/llvm-source" remote add origin https://android.googlesource.com/toolchain/llvm-project
-git -C "$w/llvm-source" fetch --depth=1 --filter=blob:none origin b3a530ec6537146650e42be89f1089e9a3588460
-git -C "$w/llvm-source" checkout -q --detach FETCH_HEAD
-test "$(git -C "$w/llvm-source" rev-parse HEAD)" = b3a530ec6537146650e42be89f1089e9a3588460
-git -C "$w/llvm-source" rev-parse HEAD HEAD^{tree} > "$e/llvm-source.txt"
-test "$(git -C "$w/llvm-source" rev-parse HEAD^{tree})" = 391201a1ef81e19a21483dae831b7bce79ca51f7
+if [[ "$phase" != replay-18 ]]; then
+ grep -q b3a530ec6537146650e42be89f1089e9a3588460 "$e/bootstrap.txt"
+ test -x "$bootstrap/llvm-profdata"
+ test -x "$bootstrap/ld.lld"
+ stage=llvm-source
+ git init -q "$w/llvm-source"
+ git -C "$w/llvm-source" remote add origin https://android.googlesource.com/toolchain/llvm-project
+ git -C "$w/llvm-source" fetch --depth=1 --filter=blob:none origin b3a530ec6537146650e42be89f1089e9a3588460
+ git -C "$w/llvm-source" checkout -q --detach FETCH_HEAD
+ test "$(git -C "$w/llvm-source" rev-parse HEAD)" = b3a530ec6537146650e42be89f1089e9a3588460
+ git -C "$w/llvm-source" rev-parse HEAD HEAD^{tree} > "$e/llvm-source.txt"
+ test "$(git -C "$w/llvm-source" rev-parse HEAD^{tree})" = 391201a1ef81e19a21483dae831b7bce79ca51f7
+fi
 jobs="$(nproc)"
 common=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_COMPILER=$bootstrap/clang" "-DCMAKE_CXX_COMPILER=$bootstrap/clang++" -DLLVM_ENABLE_LLD=ON "-DLLVM_ENABLE_PROJECTS=clang;lld" "-DLLVM_TARGETS_TO_BUILD=ARM;AArch64;X86" -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 -DLLVM_BUILD_RUNTIME=OFF)
 export KBUILD_BUILD_USER=charon KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION=1 KBUILD_BUILD_TIMESTAMP='Wed Aug 26 16:57:22 UTC 2026'
@@ -36,6 +49,7 @@ kernel() {
  python3 "$root/scripts/configure-memory-118.py" "$cfg" "$profile"
  local -a args=(ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- "CC=$bindir/clang" "LD=$bindir/ld.lld" "HOSTCC=$bindir/clang" "HOSTCXX=$bindir/clang++" "HOSTLD=$bindir/ld.lld" "O=$output")
  cd "$w/common"
+ test ! -e "$output"
  make "${args[@]}" gki_defconfig > "$e/$label-config.log" 2>&1
  cp "$output/.config" "$e/$label.config"
  python3 "$root/scripts/check-oem118-memory.py" "$e/$label.config" "$profile" > "$e/$label-config-validation.txt"
@@ -53,7 +67,34 @@ kernel() {
  rm -rf "$output"
 }
 cp "$w/common/arch/arm64/configs/gki_defconfig" "$w/original.config"
-if [[ "$phase" == train ]]; then
+if [[ "$phase" == replay-18 ]]; then
+ stage=replay-compilers
+ candidate="$w/replay-compiler/bin"
+ mkdir -p "$w/replay-compiler"
+ tar -I zstd --no-same-owner --no-same-permissions -xf "$archive" -C "$w/replay-compiler"
+ printf '%s  %s\n' \
+   32df9773d486ec07ebc3de59c6376ef3fdd000f44ee3c82c1214febb8f98127b "$candidate/clang" \
+   40cdcb64cc1178c45032995267c47de957cfe2d42a4ae94aa8e259a58bb506e0 "$candidate/ld.lld" |
+   sha256sum -c > "$e/replay-binaries-validation.txt"
+ grep -q 'clang version 18\.' "$e/bootstrap.txt"
+ "$candidate/clang" --version > "$e/optimized-clang.txt"
+ grep -q 'clang version 19\.' "$e/optimized-clang.txt"
+ sha256sum "$bootstrap/clang" "$bootstrap/ld.lld" "$candidate/clang" "$candidate/ld.lld" > "$e/replay-compiler.sha256"
+ bash "$root/scripts/check-pgo-targets.sh" "$bootstrap/clang" > "$e/replay-control-targets.txt"
+ bash "$root/scripts/check-pgo-targets.sh" "$candidate/clang" > "$e/replay-optimized-targets.txt"
+ printf 'control=clang18-r510928\noptimized=clang19-pgo-thinlto-run-48113896999\norder=ABBA\nworkload=cold-make-Image-memory-lz4\ncache=off\n' > "$e/replay-inputs.txt"
+ stage=replay-paired
+ kernel control-1 "$bootstrap" memory-lz4
+ kernel optimized-1 "$candidate" memory-lz4
+ kernel optimized-2 "$candidate" memory-lz4
+ kernel control-2 "$bootstrap" memory-lz4
+ stage=replay-compare
+ sha256sum "$e"/{control-1,optimized-1,optimized-2,control-2}.symvers > "$e/replay-symvers.sha256"
+ python3 "$root/scripts/compare-pgo-118.py" "$e" | tee "$e/comparison.json"
+ for trial in optimized-1 optimized-2 control-2; do
+   cmp "$e/control-1.symvers" "$e/$trial.symvers"
+ done
+elif [[ "$phase" == train ]]; then
  stage=instrumented
  # Reuse the matching Android Clang as bootstrap, but compile new instrumented host binaries from source.
  cmake -S "$w/llvm-source/llvm" -B "$w/instrumented" "${common[@]}" -DLLVM_BUILD_INSTRUMENTED=IR 2>&1 | tee "$e/cmake-instrumented.log"
