@@ -1,0 +1,13 @@
+diff --git a/src/ccache/ccache.cpp b/src/ccache/ccache.cpp
+--- a/src/ccache/ccache.cpp
++++ b/src/ccache/ccache.cpp
+@@ -2094,9 +2094,6 @@ hash_compiler(const Context& ctx,
+               const fs::path& path,
+               bool allow_command)
+ {
+-  if (ctx.kernel_compiling && ctx.kernel_ecs_anchor_digest) {
+-    return {};
+-  }
+   if (ctx.config.compiler_check() == "none") {
+     // Do nothing.
+   } else if (ctx.config.compiler_check() == "mtime") {
