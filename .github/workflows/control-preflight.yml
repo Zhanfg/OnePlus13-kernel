@@ -18,3 +18,7 @@ jobs:
           gcc -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
           gcc -DBUILTIN_QDISCS -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
           gcc -DPIE_QDISC -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
+      - name: Check isolated F2FS fixture syntax
+        run: |
+          gcc -fsyntax-only -Wall -Wextra -Werror tests/f2fs-compression-smoke-118.c
+          python3 -m py_compile scripts/run-f2fs-compression-118.py
