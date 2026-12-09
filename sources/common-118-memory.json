@@ -3,8 +3,8 @@
   "source": {
     "repository": "Zhanfg/Charon",
     "ref": "research/sddc-slot-shadow-118",
-    "commit": "e00c5b5dbdb3b917d4c6814114d23c1845402b4e",
-    "tree": "bcf6dc4f3f64234625804f438ce24391c6739f89",
+    "commit": "24d3a171961c64b986b14032c82a48f1ad6303af",
+    "tree": "babd3fd3f7dcb32b43a3cbf9139e039f5534bc79",
     "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
     "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
     "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
@@ -37,7 +37,8 @@
       "drivers/block/zram/charon_sddc_record_test.c": "6a06bdcb9d45b2000cfefdfc94325660bab9d85c",
       "drivers/block/zram/charon_sddc_signature.c": "82d4280334dfcf4aac433dcb54eeaa22e1c1b3bc",
       "drivers/block/zram/charon_sddc_signature.h": "bcb84191d9ccc56b875dd1d56d522034215806ff",
-      "drivers/block/zram/zram_drv.h": "21b663d83c7db9a3b75a2169dd1d6afb8732c965"
+      "drivers/block/zram/zram_drv.h": "21b663d83c7db9a3b75a2169dd1d6afb8732c965",
+      "Documentation/charon/memory/tests/zram-shadow-smoke.c": "9f632631b4e7ea87a5d753636cca531eae44c0a0"
     },
     "original_import": "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   },

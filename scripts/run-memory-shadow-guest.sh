@@ -60,12 +60,12 @@ log=Path(sys.argv[1]).read_text(errors="replace")
 for name in ("charon-sddc-pool", "charon-sddc-record", "charon_zram_shadow"):
     if len(re.findall(r"\bok\s+\d+\s+(?:-\s+)?"+re.escape(name)+r"\s*$",log,re.M)) != 1:
         raise SystemExit("missing suite PASS: "+name)
-if re.search(r"\bnot ok\b|CHARON_(?:GUEST|SDDC_SHADOW)_FAIL|Kernel panic",log):
+if re.search(r"\bnot ok\b|CHARON_(?:GUEST|SDDC_SHADOW|SDDC_SWAP)_FAIL|Kernel panic",log):
     raise SystemExit("guest failure in serial evidence")
-for marker in ("CHARON_SDDC_SHADOW_PASS","CHARON_GUEST_PASS","reboot: Power down"):
+for marker in ("CHARON_SDDC_SWAP_PASS","CHARON_SDDC_SHADOW_PASS","CHARON_GUEST_PASS","reboot: Power down"):
     if marker not in log:
         raise SystemExit("missing "+marker)
-print("3 ARM64 KUnit suites and real scratch-slot shadow smoke passed.")
+print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap and swapoff passed.")
 PY
 sha256sum "$e/memory-guest.serial" > "$e/memory-guest-serial.sha256"
 printf '%s\n' 'Tested isolated ARM64 guest only; no ABI, Alias/Delta, OEM, or device acceptance.' > "$e/limitations.txt"
