@@ -22,3 +22,8 @@ jobs:
         run: |
           gcc -fsyntax-only -Wall -Wextra -Werror tests/f2fs-compression-smoke-118.c
           python3 -m py_compile scripts/run-f2fs-compression-118.py
+      - name: Check isolated TMPFS fixture syntax
+        run: |
+          gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/tmpfs-acl-smoke-118.c
+          gcc -DACL_CANDIDATE -O2 -fsyntax-only -Wall -Wextra -Werror tests/tmpfs-acl-smoke-118.c
+          python3 -m py_compile scripts/run-tmpfs-acl-118.py
