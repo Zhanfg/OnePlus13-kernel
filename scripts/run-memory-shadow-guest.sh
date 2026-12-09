@@ -10,6 +10,7 @@ trap 'rm -rf -- "$temp"' EXIT
 mkdir -p "$temp/initramfs"/{proc,sys,dev}
 cat > "$temp/init.c" <<'C'
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
@@ -20,6 +21,11 @@ int main(void) {
     int failed=1, status;
     if (!mount("proc","/proc","proc",0,0) && !mount("sysfs","/sys","sysfs",0,0)
         && !mount("devtmpfs","/dev","devtmpfs",0,0)) {
+        int con=open("/dev/console",O_RDWR|O_CLOEXEC);
+        if (con<0) { reboot(RB_POWER_OFF); return 1; }
+        for (int fd=0;fd<3;fd++) if (con!=fd && dup2(con,fd)<0) return 1;
+        if (con>2) close(con);
+        for (int fd=0;fd<3;fd++) if (fcntl(fd,F_SETFD,0)<0) return 1;
         pid_t pid=fork();
         if (!pid) { execl("/shadow-test","shadow-test",(char *)0); _exit(127); }
         if (pid>0 && waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status)) failed=0;
