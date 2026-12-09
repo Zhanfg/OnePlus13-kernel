@@ -39,3 +39,30 @@ class CakeConfig(unittest.TestCase):
         wrong = STOCK.replace("CONFIG_MODVERSIONS=y", "CONFIG_MODVERSIONS=n")
         with self.assertRaises(ValueError):
             verify(wrong, overlay(wrong))
+
+class PieConfig(unittest.TestCase):
+    stock = STOCK + "CONFIG_NET_SCH_INGRESS=y\n"
+
+    def test_pie_is_independent_of_cake_and_fq_pie(self):
+        changed = overlay(self.stock, "pie")
+        self.assertIn("CONFIG_NET_SCH_PIE=m\nCONFIG_NET_SCH_INGRESS=y", changed)
+        self.assertNotIn("CONFIG_NET_SCH_CAKE", changed)
+        verify(self.stock, changed + "# CONFIG_NET_SCH_FQ_PIE is not set\n", "pie")
+        for extra in ("CONFIG_NET_SCH_FQ_PIE=m\n", "CONFIG_NET_SCH_CAKE=m\n"):
+            with self.assertRaises(ValueError):
+                verify(self.stock, changed + extra, "pie")
+
+    def test_pie_replace_exact_off_and_reject_wrong_anchor(self):
+        stock = self.stock + "# CONFIG_NET_SCH_PIE is not set\n"
+        verify(stock, overlay(stock, "pie"), "pie")
+        with self.assertRaises(ValueError):
+            overlay(STOCK, "pie")
+
+    def test_pie_must_stay_modular_and_preserve_signing(self):
+        changed = overlay(self.stock, "pie")
+        for a, b in (
+            ("CONFIG_NET_SCH_PIE=m", "CONFIG_NET_SCH_PIE=y"),
+            ("CONFIG_MODULE_SIG_ALL=y", "CONFIG_MODULE_SIG_ALL=n"),
+        ):
+            with self.assertRaises(ValueError):
+                verify(self.stock, changed.replace(a, b), "pie")
