@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab]
         default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -304,6 +304,153 @@ jobs:
           path: pgo-candidate/
           retention-days: 7
           if-no-files-found: error
+
+  pgo20-train:
+    if: inputs.mode == 'pgo20-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated compiler runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Compile instrumented Clang and train on kernel
+        run: bash scripts/build-pgo20-118.sh train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-training-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-kernel-pgo20-profile
+          path: pgo-profile/
+          retention-days: 14
+          if-no-files-found: error
+  pgo20-optimize:
+    if: inputs.mode == 'pgo20-lab'
+    needs: pgo20-train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: charon-kernel-pgo20-profile
+          path: pgo-profile/
+      - name: Prepare isolated compiler runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Build PGO ThinLTO compiler and paired kernel tests
+        run: bash scripts/build-pgo20-118.sh optimize
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-optimized-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo20-experimental-compiler
+          path: pgo20-candidate/
+          retention-days: 7
+          if-no-files-found: error
+
+  pgo20-bolt:
+    if: inputs.mode == 'pgo20-lab'
+    needs: pgo20-optimize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-experimental-compiler
+          path: pgo20-input/
+      - name: Prepare isolated BOLT runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Build BOLT, train and qualify optimized Clang 20
+        run: bash scripts/build-pgo20-118.sh bolt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo20-bolt-experimental-compiler
+          path: pgo20-bolt-candidate/
+          retention-days: 14
+          if-no-files-found: error
+
+  pgo20-replay19:
+    if: inputs.mode == 'pgo20-lab'
+    needs: pgo20-optimize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-experimental-compiler
+          path: pgo20-input/
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48113896999
+          github-token: ${{ github.token }}
+          path: pgo19-input/
+      - name: Prepare paired comparison runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p pgo-evidence
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Compare PGO Clang 19 and PGO Clang 20 on same runner
+        run: bash scripts/build-pgo20-118.sh replay19
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo19-vs-pgo20-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
 
   pgo-replay-18:
     if: inputs.mode == 'pgo-replay-18'
