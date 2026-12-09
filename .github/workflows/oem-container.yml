@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -500,6 +500,41 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  pgo20-bolt-instrument:
+    if: inputs.mode == 'pgo20-bolt-instrument'
+    needs: preflight-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-bolt-host-tools-checkpoint
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48392059042
+          github-token: ${{ github.token }}
+          path: bolt-host-input/
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48328721204
+          github-token: ${{ github.token }}
+          path: pgo20-input/
+      - name: Instrument pinned PGO binaries and emit profiles from a tiny ARM64 workload
+        run: bash scripts/smoke-bolt-instrumentation.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-instrument-smoke
+          path: bolt-instrument-evidence/
+          retention-days: 7
+          if-no-files-found: warn
   pgo20-replay19:
     if: inputs.mode == 'pgo20-lab'
     needs: pgo20-optimize
