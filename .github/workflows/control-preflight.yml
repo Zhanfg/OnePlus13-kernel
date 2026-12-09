@@ -31,3 +31,7 @@ jobs:
         run: |
           gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/overlayfs-smoke-118.c
           python3 -m py_compile scripts/run-overlayfs-118.py
+      - name: Check isolated mount namespace fixture syntax
+        run: |
+          gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/mount-namespace-smoke-118.c
+          python3 -m py_compile scripts/run-mount-namespace-118.py
