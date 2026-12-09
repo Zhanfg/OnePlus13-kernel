@@ -6,8 +6,13 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
+      preflight_batch:
+        description: Immutable source for configuration-only preflight
+        type: choice
+        options: [stock, batch01, batch02, batch03, batch04]
+        default: stock
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
         type: choice
@@ -22,7 +27,26 @@ on:
 permissions:
   contents: read
 jobs:
+  preflight-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate control scripts, workflows and source locks
+        run: |
+          python3 -m unittest discover -s preflight -v
+          python3 preflight/runner.py --report preflight-evidence/static.json static --root .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preflight-static-evidence
+          path: preflight-evidence/
+          retention-days: 14
+          if-no-files-found: warn
   build:
+    needs: preflight-static
     if: inputs.mode == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -59,6 +83,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
   cache-probe:
+    needs: preflight-static
     if: inputs.cache_probe
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -81,6 +106,7 @@ jobs:
           retention-days: 14
 
   fast-debug:
+    needs: preflight-static
     if: inputs.mode == 'fast' || inputs.mode == 'debug'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -143,6 +169,7 @@ jobs:
           if-no-files-found: warn
 
   ecs-lab:
+    needs: preflight-static
     if: inputs.mode == 'cache-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -164,6 +191,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
   oem-toolchain-audit:
+    needs: preflight-static
     if: inputs.mode == 'cache-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -183,6 +211,7 @@ jobs:
 
 
   compiler-lab:
+    needs: preflight-static
     if: inputs.mode == 'compiler-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -236,6 +265,7 @@ jobs:
           if-no-files-found: error
 
   pgo-train:
+    needs: preflight-static
     if: inputs.mode == 'pgo-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -306,6 +336,7 @@ jobs:
           if-no-files-found: error
 
   pgo20-train:
+    needs: preflight-static
     if: inputs.mode == 'pgo20-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
@@ -453,6 +484,7 @@ jobs:
           if-no-files-found: warn
 
   pgo-replay-18:
+    needs: preflight-static
     if: inputs.mode == 'pgo-replay-18'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -488,6 +520,7 @@ jobs:
           if-no-files-found: warn
 
   abi-lab:
+    needs: preflight-static
     if: inputs.mode == 'abi-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -566,6 +599,7 @@ jobs:
           retention-days: 14
 
   qdisc-lab:
+    needs: preflight-static
     if: inputs.mode == 'cake-lab' || inputs.mode == 'pie-lab'
     env:
       QDISC: ${{ inputs.mode == 'pie-lab' && 'pie' || 'cake' }}
@@ -600,6 +634,7 @@ jobs:
           if-no-files-found: error
 
   tmpfs-acl-lab:
+    needs: preflight-static
     if: inputs.mode == 'tmpfs-acl-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 100
@@ -633,6 +668,7 @@ jobs:
           if-no-files-found: error
 
   batch-lab:
+    needs: preflight-static
     if: inputs.mode == 'batch-lab'
     name: batch-lab / ${{ matrix.batch }}
     runs-on: ubuntu-24.04
@@ -744,6 +780,7 @@ jobs:
           path: batch-report/
           retention-days: 14
   batch04-lab:
+    needs: preflight-static
     if: inputs.mode == 'batch04-lab'
     name: batch04-lab / ${{ matrix.batch }}
     runs-on: ubuntu-24.04
@@ -854,3 +891,33 @@ jobs:
           name: batch04-comparison
           path: batch04-report/
           retention-days: 14
+
+
+  config-preflight:
+    needs: preflight-static
+    if: inputs.mode == 'preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CHARON_MODE: fast
+      CHARON_PREFLIGHT_ONLY: '1'
+      CHARON_BATCH: ${{ inputs.preflight_batch }}
+      OEM118_PROFILE: ${{ inputs.profile }}
+      CHARON_CLANG_MAJOR: '18'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+      - name: Verify pinned source and round-trip Kconfig
+        run: bash scripts/build-fast-118.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: config-preflight-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn

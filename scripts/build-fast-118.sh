@@ -16,13 +16,16 @@ start=$SECONDS
 trap 'rc=$?; printf "%s\t%s\t%s\n" "$phase" "$rc" "$((SECONDS-start))" > "$e/exit.tsv"; ccache -s > "$e/ccache-final.txt" 2>&1 || true; exit "$rc"' EXIT
 stage() { phase="$1"; printf "%s\t%s\n" "$phase" "$SECONDS" >> "$e/stages.tsv"; echo "::group::$phase"; }
 endstage() { echo "::endgroup::"; }
+stage preflight-environment
+python3 "$root/preflight/runner.py" --report "$e/preflight-host.json" environment --path "$root" --min-gib 8 --require python3 curl aria2c tar unzip ccache make bison flex git
+endstage
 stage download
 git -C "$root" rev-parse HEAD > "$e/control.sha"
 printf '%s\n' "$mode" > "$e/mode.txt"
 printf '%s\n' "$profile" > "$e/profile.txt"
 bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
 endstage
-stage configure
+stage preflight-configure
 cd "$w/common"
 if [[ "${CHARON_ABI_VARIANT:-native}" == annotation ]]; then
  test "$major" = 20
@@ -47,6 +50,8 @@ if [[ "$tune" == oryon-1 ]]; then
  clang --target=aarch64-linux-gnu -mtune=oryon-1 -Werror -x c -c /dev/null -o "$w/tune-test.o" 2>&1 | tee "$e/tune-probe.log"
 fi
 ld.lld --version > "$e/lld.txt"
+python3 "$root/preflight/runner.py" --report "$e/preflight-toolchain.json" environment --path "$w" --min-gib 5 --clang-path "$bindir/clang" --major "$major" --require ld.lld make
+
 sha256sum "$(command -v clang)" "$(command -v ld.lld)" > "$e/compiler.sha256"
 export CCACHE_DIR="${CHARON_CCACHE_DIR:-$root/.ccache-fast}"
 export CCACHE_CONFIGPATH="$w/ccache.conf"
@@ -68,7 +73,17 @@ make "${args[@]}" gki_defconfig 2>&1 | tee "$e/config.log"
 cp out/.config "$e/final.config"
 python3 "$root/scripts/check-oem118-memory.py" "$e/final.config" "$profile" | tee "$e/memory-validation.txt"
 make "${args[@]}" savedefconfig 2>&1 | tee "$e/savedefconfig.log"
-diff -u "$cfg" out/defconfig > "$e/savedefconfig.diff" || { cat "$e/savedefconfig.diff"; exit 1; }
+cp out/defconfig "$e/preflight-canonical.defconfig"
+diff -u "$cfg" out/defconfig > "$e/savedefconfig.diff" || test "$?" = 1
+cp out/defconfig "$e/preflight-roundtrip.config"
+make "${args[@]}" KCONFIG_CONFIG="$e/preflight-roundtrip.config" olddefconfig 2>&1 | tee "$e/preflight-roundtrip.log"
+cmp "$e/final.config" out/.config
+python3 "$root/preflight/runner.py" --report "$e/preflight-config.json" config --final "$e/final.config" --roundtrip "$e/preflight-roundtrip.config" --source "$cfg" --canonical "$e/preflight-canonical.defconfig"
+if [[ "${CHARON_PREFLIGHT_ONLY:-0}" == 1 ]]; then
+ endstage
+ stage preflight-complete
+ exit 0
+fi
 endstage
 stage compile
 if [[ "$mode" == debug ]]; then
