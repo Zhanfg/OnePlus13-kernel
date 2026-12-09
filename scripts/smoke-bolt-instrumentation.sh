@@ -63,7 +63,9 @@ done
 stage=smoke
 printf '%s\n' 'int charon_bolt_smoke(void) { return 42; }' > "$w/smoke.c"
 timeout 30s "$w/clang/clang" --target=aarch64-linux-gnu -O2 -ffreestanding -fno-stack-protector -c "$w/smoke.c" -o "$w/smoke.o"
-timeout 30s "$w/ld.lld/ld.lld" -m aarch64elf -e charon_bolt_smoke "$w/smoke.o" -o "$w/smoke.elf"
+# Pinned LLD normally exits early without running process destructors.
+# Take its one-iteration normal-exit path only during profile collection.
+LLD_IN_TEST=1 timeout 30s "$w/ld.lld/ld.lld" -m aarch64elf -e charon_bolt_smoke "$w/smoke.o" -o "$w/smoke.elf"
 readelf -hs "$w/smoke.elf" > "$e/arm64-smoke-elf.txt"
 grep -Eq 'Machine:[[:space:]]+AArch64' "$e/arm64-smoke-elf.txt"
 grep -q 'charon_bolt_smoke' "$e/arm64-smoke-elf.txt"
@@ -71,8 +73,16 @@ stage=merge
 shopt -s nullglob
 for name in clang ld.lld; do
     profiles=("$w/profiles/$name.fdata"*)
-    test "${#profiles[@]}" -gt 0
-    for p in "${profiles[@]}"; do test -s "$p"; done
+    if (( ${#profiles[@]} == 0 )); then
+        printf 'missing BOLT runtime profile: %s\n' "$name" >&2
+        exit 1
+    fi
+    for p in "${profiles[@]}"; do
+        if [[ ! -s "$p" ]]; then
+            printf 'empty BOLT runtime profile: %s\n' "$name" >&2
+            exit 1
+        fi
+    done
     timeout 30s "$merge" "${profiles[@]}" > "$w/$name.merged.fdata" 2> "$e/$name-merge.log"
     test -s "$w/$name.merged.fdata"
     printf '%s\t%s\t%s\n' "$name" "${#profiles[@]}" "$(stat -c %s "$w/$name.merged.fdata")"
