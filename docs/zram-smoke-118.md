@@ -43,3 +43,24 @@ Observed with Debian QEMU 10.0.13, TCG ARM64 `virt`:
 The official paired ColorOS 16 **full** artifacts and the installed ColorOS 17
 vendor modules are outside this replay. It does not establish device ZRAM
 performance, integration with ColorOS memory policies, boot or flash readiness.
+
+## Optional guest-only writeback regression
+
+```sh
+python3 scripts/run-zram-smoke-118.py ./inputs ./new-writeback-logs --writeback
+```
+
+No QEMU drive is attached. This consumes the guest kernel's existing volatile
+8 MiB RAM disk, `ram0`, after verifying its sysfs size and device number.
+After the standard ZRAM smoke test and reset, each arm sets this RAM disk as
+the backing device for a fresh 4 MiB ZRAM instance. The test writes a single
+nonconstant 4 KiB page, verifies a zero budget rejects writeback without I/O,
+then allows exactly one page of writeback and checks the budget returns to zero.
+It reads that page through direct I/O, compares every byte, and verifies the
+backing device and counters are cleared by reset.
+
+On the pinned stock and LZ4 Debug artifacts, both arms passed on QEMU ARM64
+10.0.13 (TCG). Each `bd_stat` triple (resident backing pages, reads, writes)
+progressed from `0 0 0` to `1 0 1` to `1 1 1` and reset to `0 0 0`.
+This verifies functional writeback and budgeting in an isolated VM, not storage
+latency, real swap behavior, flash wear, live memory policy or phone support.

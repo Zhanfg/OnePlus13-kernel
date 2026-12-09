@@ -94,6 +94,79 @@ static void pattern(uint8_t *out, unsigned n)
         out[i] = n % 2 ? (uint8_t)(n + i % 31U) : (uint8_t)((n + 7U) ^ ((i / 3U) % 47U));
 }
 
+static void expect_attribute(const char *path, const char *value)
+{
+    char text[512];
+    read_attr(path, text, sizeof(text));
+    assert_check(!strcmp(text, value), path);
+}
+
+static void expect_backing_stats(unsigned long long count, unsigned long long reads,
+                                 unsigned long long writes)
+{
+    char text[512];
+    unsigned long long actual_count, actual_reads, actual_writes;
+    read_attr("/sys/block/zram0/bd_stat", text, sizeof(text));
+    printf("writeback bd_stat: %s", text);
+    assert_check(sscanf(text, "%llu %llu %llu", &actual_count, &actual_reads, &actual_writes) == 3 &&
+                 actual_count == count && actual_reads == reads && actual_writes == writes,
+                 "expected exact 4 KiB backing counters");
+}
+
+static void check_writeback(void)
+{
+    /* The launcher never adds a disk. ram0 is the pre-existing volatile brd device
+     * inside the disposable VM, not a path selected by the caller. */
+    expect_attribute("/sys/block/ram0/dev", "1:0\n");
+    expect_attribute("/sys/block/ram0/size", "16384\n");
+    if (mknod("/dev/ram0", S_IFBLK | 0600, makedev(1, 0)) < 0)
+        fail("create guest ramdisk node");
+    expect_attribute("/sys/block/zram0/backing_dev", "none\n");
+    write_attr("/sys/block/zram0/backing_dev", "/dev/ram0");
+    expect_attribute("/sys/block/zram0/backing_dev", "/dev/ram0\n");
+    write_attr("/sys/block/zram0/disksize", "4194304");
+    write_attr("/sys/block/zram0/writeback_limit", "0");
+    write_attr("/sys/block/zram0/writeback_limit_enable", "1");
+    expect_attribute("/sys/block/zram0/writeback_limit_enable", "1\n");
+    expect_backing_stats(0, 0, 0);
+
+    int fd = open("/dev/zram0", O_RDWR | O_DIRECT | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        fail("open zram0 for writeback");
+    alignas(4096) uint8_t sent[4096], received[4096];
+    pattern(sent, 91);
+    if (pwrite(fd, sent, sizeof(sent), 0) != sizeof(sent))
+        fail("seed one zram page");
+    if (fsync(fd) < 0)
+        fail("flush zram before writeback");
+
+    int limit_fd = open("/sys/block/zram0/writeback", O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (limit_fd < 0)
+        fail("open writeback control");
+    const char page_request[] = "page_index=0";
+    ssize_t blocked = write(limit_fd, page_request, sizeof(page_request) - 1);
+    assert_check(blocked == -1 && errno == EIO, "zero budget rejects a writeback request");
+    if (close(limit_fd) < 0)
+        fail("close writeback control");
+    expect_backing_stats(0, 0, 0);
+
+    write_attr("/sys/block/zram0/writeback_limit", "1");
+    write_attr("/sys/block/zram0/writeback", page_request);
+    expect_attribute("/sys/block/zram0/writeback_limit", "0\n");
+    expect_backing_stats(1, 0, 1);
+    if (pread(fd, received, sizeof(received), 0) != sizeof(received))
+        fail("read backed page");
+    assert_check(!memcmp(sent, received, sizeof(sent)), "read back exact backed page");
+    expect_backing_stats(1, 1, 1);
+    if (close(fd) < 0)
+        fail("close writeback zram");
+    write_attr("/sys/block/zram0/reset", "1");
+    expect_attribute("/sys/block/zram0/disksize", "0\n");
+    expect_attribute("/sys/block/zram0/backing_dev", "none\n");
+    expect_backing_stats(0, 0, 0);
+    puts("CHARON_ZRAM_WRITEBACK_PASS budget=1 writes=1 reads=1");
+}
+
 int main(int argc, char **argv)
 {
     if (getpid() != 1) {
@@ -101,7 +174,8 @@ int main(int argc, char **argv)
         return 2;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
-    assert_check(argc == 2 && (!strcmp(argv[1], "lz4") || !strcmp(argv[1], "lzo-rle")), "expected algorithm argument");
+    assert_check((argc == 2 || (argc == 3 && !strcmp(argv[2], "writeback"))) &&
+                 (!strcmp(argv[1], "lz4") || !strcmp(argv[1], "lzo-rle")), "expected test arguments");
     struct utsname info;
     if (uname(&info) < 0)
         fail("uname");
@@ -156,6 +230,8 @@ int main(int argc, char **argv)
     write_attr("/sys/block/zram0/reset", "1");
     read_attr("/sys/block/zram0/disksize", info_buf, sizeof(info_buf));
     assert_check(!strcmp(info_buf, "0\n"), "reset disksize is zero");
+    if (argc == 3)
+        check_writeback();
     printf("CHARON_ZRAM_PASS %s pages=16 page_size=4096\n", argv[1]);
     halt(1);
 }
