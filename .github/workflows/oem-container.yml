@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -460,6 +460,44 @@ jobs:
           name: pgo20-bolt-experimental-compiler
           path: pgo20-bolt-candidate/
           retention-days: 14
+          if-no-files-found: error
+
+  pgo20-bolt-tools:
+    if: inputs.mode == 'pgo20-bolt-tools'
+    needs: preflight-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare and configure exact BOLT host tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build zstd unzip time libelf-dev libzstd-dev zlib1g-dev
+          bash scripts/probe-bolt-host-tools.sh prepare
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-tools-prepare
+          path: bolt-tools-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Compile only BOLT host tools, one job, 45-minute bound
+        run: bash scripts/probe-bolt-host-tools.sh compile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-tools-result
+          path: bolt-tools-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo20-bolt-host-tools-checkpoint
+          path: bolt-tools-checkpoint/
+          retention-days: 7
           if-no-files-found: error
 
   pgo20-replay19:
