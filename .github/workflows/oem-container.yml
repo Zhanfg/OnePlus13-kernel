@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, abi-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, abi-lab, cake-lab]
         default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -417,3 +417,32 @@ jobs:
           name: abi-comparison
           path: abi-report/
           retention-days: 14
+
+  cake-lab:
+    if: inputs.mode == 'cake-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare CAKE experiment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves kmod time
+      - name: Compile isolated CAKE module candidate
+        run: bash scripts/build-cake-118.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: charon-cake-experiment-evidence
+          path: cake-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-cake-unvalidated-guest-inputs
+          path: cake-guest-inputs/
+          retention-days: 7
+          if-no-files-found: error
