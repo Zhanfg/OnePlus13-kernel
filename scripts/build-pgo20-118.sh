@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-phase="${1:?train, optimize, bolt, replay19 or replaybolt}"
-case "$phase" in train|optimize|bolt|replay19|replaybolt) ;; *) exit 2;; esac
+phase="${1:?train, optimize, bolt, replay19 replaybolt, or reprobolt}"
+case "$phase" in train|optimize|bolt|replay19|replaybolt|reprobolt) ;; *) exit 2;; esac
 e="$root/pgo-evidence"
 w="$root/pgo-work"
 mkdir -p "$e" "$w"
 stage=prepare
 start=$SECONDS
-trap 'rc=$?; printf "%s\t%s\t%s\n" "$stage" "$rc" "$((SECONDS-start))" > "$e/exit.tsv"; df -h > "$e/disk-final.txt"; exit "$rc"' EXIT
+repro_key_dir=
+trap 'rc=$?; if [[ -n "$repro_key_dir" ]]; then rm -rf -- "$repro_key_dir" "$w/kernel-repro-fixed"; fi; printf "%s\t%s\t%s\n" "$stage" "$rc" "$((SECONDS-start))" > "$e/exit.tsv"; df -h > "$e/disk-final.txt"; exit "$rc"' EXIT
 export CHARON_CLANG_MAJOR=20 CCACHE_DISABLE=1
-if [[ "$phase" == replaybolt ]]; then unset LLD_IN_TEST; fi
+if [[ "$phase" == replaybolt || "$phase" == reprobolt ]]; then unset LLD_IN_TEST; fi
 stage=prepare
 bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
 bootstrap="$(cat "$w/compiler-bindir")"
@@ -22,7 +23,7 @@ test -x "$bootstrap/ld.lld"
 stage=source-compatibility
 (cd "$w/common"; git apply --check "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch"; git apply "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch")
 cp "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch" "$e/annotation.patch"
-if [[ "$phase" != replay19 && "$phase" != replaybolt ]]; then
+if [[ "$phase" != replay19 && "$phase" != replaybolt && "$phase" != reprobolt ]]; then
  stage=llvm-source
  git init -q "$w/llvm-source"
  git -C "$w/llvm-source" remote add origin https://android.googlesource.com/toolchain/llvm-project
@@ -44,11 +45,18 @@ export KBUILD_BUILD_USER=charon KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION=1 KBUI
 kernel() {
  local label="$1" bindir="$2" profile="$3" output="$w/kernel-$1"
  local cfg="$w/common/arch/arm64/configs/gki_defconfig"
+ if [[ "$phase" == reprobolt ]]; then
+  output="$w/kernel-repro-fixed"
+ fi
  cp "$w/original.config" "$cfg"
  python3 "$root/scripts/configure-memory-118.py" "$cfg" "$profile"
  local -a args=(ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- "CC=$bindir/clang" "LD=$bindir/ld.lld" "HOSTCC=$bindir/clang" "HOSTCXX=$bindir/clang++" "HOSTLD=$bindir/ld.lld" "O=$output")
  cd "$w/common"
  test ! -e "$output"
+ if [[ "$phase" == reprobolt && "$label" == fixed-key ]]; then
+  mkdir -p "$output/certs"
+  install -m 600 "$repro_key_dir/signing_key.pem" "$output/certs/signing_key.pem"
+ fi
  make "${args[@]}" gki_defconfig > "$e/$label-config.log" 2>&1
  cp "$output/.config" "$e/$label.config"
  python3 "$root/scripts/check-oem118-memory.py" "$e/$label.config" "$profile" > "$e/$label-config-validation.txt"
@@ -62,6 +70,17 @@ kernel() {
  cp "$output/vmlinux.symvers" "$e/$label.symvers"
  bash scripts/extract-ikconfig "$output/arch/arm64/boot/Image" > "$e/$label-image.config"
  python3 "$root/scripts/check-oem118-memory.py" "$e/$label-image.config" "$profile" > "$e/$label-image-validation.txt"
+ if [[ "$phase" == reprobolt ]]; then
+  grep -Fx 'CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"' "$output/.config"
+  grep -qx 'CONFIG_MODULE_SIG=y' "$output/.config"
+  grep -qx 'CONFIG_MODULE_SIG_ALL=y' "$output/.config"
+  test -s "$output/certs/signing_key.x509"
+  sha256sum "$output/certs/signing_key.x509" | cut -d ' ' -f1 > "$e/$label-public-cert.sha256"
+  if [[ "$label" == fresh-key-1 ]]; then
+   install -m 600 "$output/certs/signing_key.pem" "$repro_key_dir/signing_key.pem"
+  fi
+  python3 "$root/scripts/hash-bolt-kernel-sections.py" "$output/vmlinux" > "$e/$label-sections.json"
+ fi
  if [[ "$phase" == replaybolt ]]; then
   local type
   grep -qx 'CONFIG_DEBUG_INFO_BTF=y' "$output/.config"
@@ -153,6 +172,25 @@ report = {"same_trial_variant_image_hash": {
     "full_kmi_or_device_validated": False}
 (root / "reproducibility.json").write_text(json.dumps(report, indent=2) + "\n")
 PYREPRO
+elif [[ "$phase" == reprobolt ]]; then
+ stage=repro-bolt-inputs
+ (cd "$root/pgo20-bolt-input"; sha256sum -c SHA256SUMS)
+ mkdir -p "$w/reprobolt"
+ tar -I zstd --no-same-owner --no-same-permissions -xf "$root/pgo20-bolt-input/clang-lld-bolt.tar.zst" -C "$w/reprobolt"
+ printf '%s  %s\n' \
+  fa87d73377732dca3506516937e376ec222d0a49fa6b6e783431cb332d8bec4d "$w/reprobolt/bin/clang" \
+  22838fb45e29e9aad577ac5e9264da1a29bf47e667fd1e4a62aa722f452053b8 "$w/reprobolt/bin/ld.lld" | sha256sum -c
+ repro_key_dir="$(mktemp -d "$w/repro-key.XXXXXX")"
+ for trial in fresh-key-1 fixed-key fresh-key-2; do
+  stage="repro-$trial"
+  kernel "$trial" "$w/reprobolt/bin" memory-lz4
+ done
+ stage=repro-report
+ for trial in fixed-key fresh-key-2; do
+  cmp "$e/fresh-key-1-image.config" "$e/$trial-image.config"
+  cmp "$e/fresh-key-1.symvers" "$e/$trial.symvers"
+ done
+ python3 "$root/scripts/hash-bolt-kernel-sections.py" --compare "$e" > "$e/key-control-reproducibility.json"
 elif [[ "$phase" == bolt ]]; then
  stage=bolt-tools
  printf 'BOLT stage: %s\n' "$stage"

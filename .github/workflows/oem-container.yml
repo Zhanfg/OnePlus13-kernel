@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, pgo20-bolt-train, pgo20-bolt-apply, pgo20-bolt-abba, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, pgo20-bolt-train, pgo20-bolt-apply, pgo20-bolt-abba, pgo20-bolt-repro, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -640,6 +640,43 @@ jobs:
         if: always()
         with:
           name: pgo20-bolt-abba-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  pgo20-bolt-repro:
+    if: inputs.mode == 'pgo20-bolt-repro'
+    needs: preflight-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 115
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-bolt-unqualified-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48411339626
+          github-token: ${{ github.token }}
+          path: pgo20-bolt-input/
+      - name: Prepare isolated benchmark runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p pgo-evidence
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Three same-path builds with ephemeral signing certificate controls
+        env:
+          CHARON_BATCH: stock
+        run: bash scripts/build-pgo20-118.sh reprobolt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-repro-evidence
           path: pgo-evidence/
           retention-days: 14
           if-no-files-found: warn
