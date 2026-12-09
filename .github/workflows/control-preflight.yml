@@ -13,3 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests
+      - name: Check isolated queue fixture syntax
+        run: |
+          gcc -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
+          gcc -DBUILTIN_QDISCS -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
