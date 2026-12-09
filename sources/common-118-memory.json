@@ -2,9 +2,9 @@
   "schema_version": 1,
   "source": {
     "repository": "Zhanfg/Charon",
-    "ref": "research/memory-sakura-118",
-    "commit": "81cf4c6ffdc0267940cc2e02202c152800ddd7f0",
-    "tree": "5a098f3cb4868fd25698fc5fd68dd2caacc76429",
+    "ref": "research/sddc-slot-shadow-118",
+    "commit": "e00c5b5dbdb3b917d4c6814114d23c1845402b4e",
+    "tree": "bcf6dc4f3f64234625804f438ce24391c6739f89",
     "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
     "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
     "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
@@ -13,10 +13,10 @@
       "Makefile": "83447398a568af4872642e5480ab1264ae3b0cc5",
       "COPYING": "a635a38ef9405fdfcfe97f3a435393c1e9cae971",
       "arch/arm64/configs/gki_defconfig": "021d51482965c5e61e4f8e110bffe58729a818d7",
-      "drivers/block/zram/Kconfig": "25a87c8cb8bbc5c0b254841a65be1120e8dcb885",
+      "drivers/block/zram/Kconfig": "8a1ed944de8542f5fac41a410af05553aae947d6",
       "drivers/block/zram/Makefile": "338636f20c9a89aea85efd566393ec0f2cf44139",
       "drivers/block/zram/zcomp.c": "942fc6f3d5dc80c6f8c3e62c6ddea5b1c413b040",
-      "drivers/block/zram/zram_drv.c": "7b2fc33d341e55c1780a738bae56fa3d4b691797",
+      "drivers/block/zram/zram_drv.c": "ae74ef0688a69fdfa60232ebfa47a6ee3effea1a",
       "crypto/Kconfig": "1864aab91a7000ce54d4759f8e1ebd5bec6afd4d",
       "crypto/Makefile": "7829045340540e99c28b559e5034e40781b07f00",
       "crypto/lz4kd.c": "4e4d385384a7148bd8f25d6ddb290e887974c695",
@@ -36,7 +36,8 @@
       "drivers/block/zram/charon_sddc_record.h": "512a14face72a8b937f31ab89f91205ce0def120",
       "drivers/block/zram/charon_sddc_record_test.c": "6a06bdcb9d45b2000cfefdfc94325660bab9d85c",
       "drivers/block/zram/charon_sddc_signature.c": "82d4280334dfcf4aac433dcb54eeaa22e1c1b3bc",
-      "drivers/block/zram/charon_sddc_signature.h": "bcb84191d9ccc56b875dd1d56d522034215806ff"
+      "drivers/block/zram/charon_sddc_signature.h": "bcb84191d9ccc56b875dd1d56d522034215806ff",
+      "drivers/block/zram/zram_drv.h": "21b663d83c7db9a3b75a2169dd1d6afb8732c965"
     },
     "original_import": "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   },

@@ -26,9 +26,9 @@ d=diff(read_config(p/"source.defconfig"),read_config(p/"source-canonical.defconf
 (p/"source-canonical-delta.json").write_text(json.dumps(d,indent=2)+"\n")
 if d: raise SystemExit("source configuration semantics changed; inspect evidence")
 PYCONF
-scripts/config --file out/.config -e ZRAM -e KUNIT -e CRYPTO_LZ4KD -e CRYPTO_ZSTD_PAGE -e ZRAM_CHARON_SDDC_EXPERIMENTAL -e ZRAM_CHARON_SDDC_KUNIT_TEST
+scripts/config --file out/.config -e ZRAM -e KUNIT -e CRYPTO_LZ4KD -e CRYPTO_ZSTD_PAGE -e ZRAM_CHARON_SDDC_EXPERIMENTAL -e ZRAM_CHARON_SDDC_KUNIT_TEST -e ZRAM_CHARON_SDDC_SHADOW
 km olddefconfig 2>&1 | tee "$e/overlay.log"
-for name in ZRAM KUNIT CRYPTO_LZ4KD CRYPTO_ZSTD_PAGE ZRAM_CHARON_SDDC_EXPERIMENTAL ZRAM_CHARON_SDDC_KUNIT_TEST ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4; do
+for name in ZRAM KUNIT CRYPTO_LZ4KD CRYPTO_ZSTD_PAGE ZRAM_CHARON_SDDC_EXPERIMENTAL ZRAM_CHARON_SDDC_KUNIT_TEST ZRAM_CHARON_SDDC_SHADOW ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4; do
  grep -qx "CONFIG_$name=y" out/.config
 done
 cp out/.config "$e/final.config"
