@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, abi-lab, cake-lab, pie-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab]
         default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -449,5 +449,38 @@ jobs:
         with:
           name: charon-${{ env.QDISC }}-unvalidated-guest-inputs
           path: ${{ env.QDISC }}-guest-inputs/
+          retention-days: 7
+          if-no-files-found: error
+
+  tmpfs-acl-lab:
+    if: inputs.mode == 'tmpfs-acl-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      TMPFS_PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated TMPFS experiment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+      - name: Compile opt-in TMPFS ACL Image and export evidence
+        run: |
+          test "$TMPFS_PROFILE" = stock
+          bash scripts/build-tmpfs-acl-118.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: charon-tmpfs-acl-evidence
+          path: tmpfs-acl-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-tmpfs-acl-unvalidated-guest-inputs
+          path: tmpfs-acl-guest-inputs/
           retention-days: 7
           if-no-files-found: error
