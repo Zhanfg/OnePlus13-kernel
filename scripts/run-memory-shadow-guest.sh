@@ -41,11 +41,13 @@ gcc=aarch64-linux-gnu-gcc
 "$gcc" -std=c17 -O2 -Wall -Wextra -Werror -static "$src/Documentation/charon/memory/tests/zram-shadow-smoke.c" -o "$temp/initramfs/shadow-test"
 (cd "$temp/initramfs"; printf '%s\n' . ./init ./shadow-test ./proc ./sys ./dev | cpio --quiet -o -H newc > "$temp/init.cpio")
 sha256sum "$image" "$temp/init.cpio" > "$e/guest-input.sha256"
-qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 1024M -smp 2 \
+run_guest() {
+local cpus="$1" serial="$2" report="$3" pid
+qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 1024M -smp "$cpus" \
  -nodefaults -nic none -display none -monitor none -serial stdio -no-reboot \
  -kernel "$image" -initrd "$temp/init.cpio" \
  -append 'console=ttyAMA0 rdinit=/init kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1' \
- > "$e/memory-guest.serial" 2>&1 &
+ > "$serial" 2>&1 &
 pid=$!
 if ! timeout 180 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$pid"; then
  kill "$pid" 2>/dev/null || true
@@ -53,7 +55,7 @@ if ! timeout 180 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$
  exit 124
 fi
 wait "$pid"
-python3 - "$e/memory-guest.serial" <<'PY'
+python3 - "$serial" <<'PY'
 import re, sys
 from pathlib import Path
 log=Path(sys.argv[1]).read_text(errors="replace")
@@ -62,11 +64,14 @@ for name in ("charon-sddc-pool", "charon-sddc-record", "charon_zram_shadow"):
         raise SystemExit("missing suite PASS: "+name)
 if re.search(r"\bnot ok\b|CHARON_(?:GUEST|SDDC_SHADOW|SDDC_SWAP|SDDC_OWNER(?:_RETIRE)?|NATIVE_RECOMP)_FAIL|Kernel panic",log):
     raise SystemExit("guest failure in serial evidence")
-for marker in ("CHARON_NATIVE_RECOMP_PASS","CHARON_SDDC_OWNER_RETIRE_PASS","CHARON_SDDC_OWNER_PASS","CHARON_SDDC_SWAP_PASS","CHARON_SDDC_SHADOW_PASS","CHARON_GUEST_PASS","reboot: Power down"):
+for marker in ("CHARON_NATIVE_RECOMP_MATRIX_PASS","CHARON_NATIVE_RECOMP_PASS","CHARON_SDDC_OWNER_RETIRE_PASS","CHARON_SDDC_OWNER_PASS","CHARON_SDDC_SWAP_PASS","CHARON_SDDC_SHADOW_PASS","CHARON_GUEST_PASS","reboot: Power down"):
     if marker not in log:
         raise SystemExit("missing "+marker)
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
-python3 "$root/scripts/report-zram-recompression.py" "$e/memory-guest.serial" > "$e/recompression.json"
-sha256sum "$e/memory-guest.serial" > "$e/memory-guest-serial.sha256"
+sha256sum "$serial" > "$serial.sha256"
+python3 "$root/scripts/report-zram-recompression.py" "$serial" --expected-cpus "$cpus" > "$report"
+}
+run_guest 2 "$e/memory-guest.serial" "$e/recompression.json"
+run_guest 8 "$e/memory-guest-8cpu.serial" "$e/recompression-8cpu.json"
 printf '%s\n' 'Tested isolated ARM64 guest only; no ABI, Alias/Delta, OEM, or device acceptance.' > "$e/limitations.txt"
