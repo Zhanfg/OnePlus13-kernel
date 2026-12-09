@@ -3,8 +3,13 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 w="$1"; e="$2"
 mkdir -p "$w" "$e"
+case "${CHARON_BATCH:-stock}" in
+ stock) lock="$root/sources/common-118.json";;
+ batch01|batch02|batch03) lock="$root/sources/common-118-$CHARON_BATCH.json";;
+ *) exit 2;;
+esac
 # Parse immutable metadata; do not source an executable configuration file.
-mapfile -t pin < <(python3 - "$root/sources/common-118.json" "${CHARON_CLANG_MAJOR:-18}" <<'PYLOCK'
+mapfile -t pin < <(python3 - "$lock" "${CHARON_CLANG_MAJOR:-18}" <<'PYLOCK'
 import json,re,sys
 d=json.load(open(sys.argv[1])); s=d["source"]; t=d["toolchain"]
 assert s["repository"]=="Zhanfg/Charon"
@@ -22,7 +27,7 @@ test "${#pin[@]}" = 6
 sha="${pin[0]}"; base="${pin[2]}"
 printf '%s\n' "$sha" > "$e/common.sha"
 printf '%s\n' "${pin[1]}" > "$e/common-tree.expected"
-cp "$root/sources/common-118.json" "$e/source-lock.json"
+cp "$lock" "$e/source-lock.json"
 # Wait for every download so an early failure cannot leave background workers.
 curl -fLsS --retry 3 --proto '=https' "https://codeload.github.com/Zhanfg/Charon/tar.gz/$sha" -o "$w/common.tar.gz" > "$e/common-download.log" 2>&1 & p1=$!
 aria2c --console-log-level=warn --summary-interval=0 -x 16 -s 16 -k 1M -d "$w" -o clang.zip "${pin[5]}" > "$e/clang-download.log" 2>&1 & p2=$!
@@ -33,7 +38,7 @@ test "$failed" = 0
 (cd "$w"; printf '%s  %s\n' "${pin[3]}" clang.zip "${pin[4]}" tools.zip | sha256sum -c; sha256sum common.tar.gz clang.zip tools.zip) > "$e/download.sha256"
 mkdir -p "$w/common" "$w/clang18" "$w/build-tools"
 tar -xzf "$w/common.tar.gz" --strip-components=1 -C "$w/common"
-python3 - "$root/sources/common-118.json" "$w/common" <<'PYVERIFY' | tee "$e/source-blobs.txt"
+python3 - "$lock" "$w/common" <<'PYVERIFY' | tee "$e/source-blobs.txt"
 import json,hashlib,sys,pathlib
 d=json.load(open(sys.argv[1])); p=pathlib.Path(sys.argv[2])
 for name,expected in d["source"]["critical_blobs"].items():
