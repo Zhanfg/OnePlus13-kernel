@@ -79,6 +79,11 @@ cp out/defconfig "$e/preflight-roundtrip.config"
 make "${args[@]}" KCONFIG_CONFIG="$e/preflight-roundtrip.config" olddefconfig 2>&1 | tee "$e/preflight-roundtrip.log"
 cmp "$e/final.config" out/.config
 python3 "$root/preflight/runner.py" --report "$e/preflight-config.json" config --final "$e/final.config" --roundtrip "$e/preflight-roundtrip.config" --source "$cfg" --canonical "$e/preflight-canonical.defconfig"
+if [[ "${CHARON_TARGETED_PREFLIGHT:-0}" == 1 ]]; then
+ endstage
+ stage preflight-targeted
+ python3 "$root/preflight/impact.py" --source "$w/common" --out "$w/common/out" --config "$e/final.config" --plan "$root/preflight/targets.json" --report "$e/preflight-targeted.json" -- make "${args[@]}"
+fi
 if [[ "${CHARON_PREFLIGHT_ONLY:-0}" == 1 ]]; then
  endstage
  stage preflight-complete

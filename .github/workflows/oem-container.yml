@@ -8,6 +8,10 @@ on:
         type: choice
         options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
+      targeted_preflight:
+        description: Compile selected objects during configuration-only preflight
+        type: boolean
+        default: false
       preflight_batch:
         description: Immutable source for configuration-only preflight
         type: choice
@@ -901,6 +905,7 @@ jobs:
     env:
       CHARON_MODE: fast
       CHARON_PREFLIGHT_ONLY: '1'
+      CHARON_TARGETED_PREFLIGHT: ${{ inputs.targeted_preflight && '1' || '0' }}
       CHARON_BATCH: ${{ inputs.preflight_batch }}
       OEM118_PROFILE: ${{ inputs.profile }}
       CHARON_CLANG_MAJOR: '18'
