@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-phase="${1:?train, optimize, bolt or replay19}"
-case "$phase" in train|optimize|bolt|replay19) ;; *) exit 2;; esac
+phase="${1:?train, optimize, bolt, replay19 or replaybolt}"
+case "$phase" in train|optimize|bolt|replay19|replaybolt) ;; *) exit 2;; esac
 e="$root/pgo-evidence"
 w="$root/pgo-work"
 mkdir -p "$e" "$w"
@@ -10,6 +10,7 @@ stage=prepare
 start=$SECONDS
 trap 'rc=$?; printf "%s\t%s\t%s\n" "$stage" "$rc" "$((SECONDS-start))" > "$e/exit.tsv"; df -h > "$e/disk-final.txt"; exit "$rc"' EXIT
 export CHARON_CLANG_MAJOR=20 CCACHE_DISABLE=1
+if [[ "$phase" == replaybolt ]]; then unset LLD_IN_TEST; fi
 stage=prepare
 bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
 bootstrap="$(cat "$w/compiler-bindir")"
@@ -21,7 +22,7 @@ test -x "$bootstrap/ld.lld"
 stage=source-compatibility
 (cd "$w/common"; git apply --check "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch"; git apply "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch")
 cp "$root/tooling/abi/0001-counted-by-genksyms-experiment.patch" "$e/annotation.patch"
-if [[ "$phase" != replay19 ]]; then
+if [[ "$phase" != replay19 && "$phase" != replaybolt ]]; then
  stage=llvm-source
  git init -q "$w/llvm-source"
  git -C "$w/llvm-source" remote add origin https://android.googlesource.com/toolchain/llvm-project
@@ -61,6 +62,15 @@ kernel() {
  cp "$output/vmlinux.symvers" "$e/$label.symvers"
  bash scripts/extract-ikconfig "$output/arch/arm64/boot/Image" > "$e/$label-image.config"
  python3 "$root/scripts/check-oem118-memory.py" "$e/$label-image.config" "$profile" > "$e/$label-image-validation.txt"
+ if [[ "$phase" == replaybolt ]]; then
+  local type
+  grep -qx 'CONFIG_DEBUG_INFO_BTF=y' "$output/.config"
+  for type in task_struct mm_struct sk_buff bio net_device module; do
+   pahole -F btf -C "$type" "$output/vmlinux" > "$e/$label-$type.layout"
+   grep -Eq "^struct $type[[:space:]]*\\{" "$e/$label-$type.layout"
+   grep -Eq 'size: [1-9][0-9]*' "$e/$label-$type.layout"
+  done
+ fi
  cd "$root"
  rm -rf "$output"
 }
@@ -92,6 +102,57 @@ if [[ "$phase" == replay19 ]]; then
  kernel control-2 "$w/replay19/bin" memory-lz4
  python3 "$root/scripts/compare-pgo20-118.py" "$e" --cross-version | tee "$e/comparison.json"
  for trial in optimized-1 optimized-2 control-2; do cmp "$e/control-1.symvers" "$e/$trial.symvers"; done
+elif [[ "$phase" == replaybolt ]]; then
+ stage=replay-bolt-inputs
+ archive="$root/pgo20-input/clang-lld-pgo.tar.zst"
+ printf '%s  %s\n' bd8f7db1cffa3decd5801976fdace3d29b331713604851a1be754944f272f827 "$archive" | sha256sum -c
+ unpack20 "$w/replay20"
+ (cd "$root/pgo20-bolt-input"; sha256sum -c SHA256SUMS)
+ mkdir -p "$w/replaybolt"
+ tar -I zstd --no-same-owner --no-same-permissions -xf "$root/pgo20-bolt-input/clang-lld-bolt.tar.zst" -C "$w/replaybolt"
+ printf '%s  %s\n' \
+  fa87d73377732dca3506516937e376ec222d0a49fa6b6e783431cb332d8bec4d "$w/replaybolt/bin/clang" \
+  22838fb45e29e9aad577ac5e9264da1a29bf47e667fd1e4a62aa722f452053b8 "$w/replaybolt/bin/ld.lld" | sha256sum -c
+ sha256sum "$w/replay20/bin/clang" "$w/replay20/bin/ld.lld" "$w/replaybolt/bin/clang" "$w/replaybolt/bin/ld.lld" > "$e/replay-compiler.sha256"
+ sha256sum "$archive" "$root/pgo20-bolt-input/clang-lld-bolt.tar.zst" > "$e/replay-archives.sha256"
+ "$w/replaybolt/bin/clang" --version > "$e/replay-bolt-clang.txt"
+ "$w/replaybolt/bin/ld.lld" --version > "$e/replay-bolt-lld.txt"
+ bash "$root/scripts/check-pgo-targets.sh" "$w/replaybolt/bin/clang" > "$e/replay-bolt-targets.txt"
+ pahole --version > "$e/replay-pahole.txt"
+ printf '%s\n' control-1 optimized-1 optimized-2 control-2 > "$e/trial-order.txt"
+ printf 'jobs=%s ccache=disabled source_config=memory-lz4\n' "$jobs" > "$e/trial-settings.txt"
+ stage=control-1
+ kernel control-1 "$w/replay20/bin" memory-lz4
+ stage=optimized-1
+ kernel optimized-1 "$w/replaybolt/bin" memory-lz4
+ stage=optimized-2
+ kernel optimized-2 "$w/replaybolt/bin" memory-lz4
+ stage=control-2
+ kernel control-2 "$w/replay20/bin" memory-lz4
+ stage=replay-bolt-compare
+ python3 "$root/scripts/compare-pgo20-118.py" "$e" | tee "$e/comparison.json"
+ for trial in optimized-1 optimized-2 control-2; do
+  cmp "$e/control-1.symvers" "$e/$trial.symvers"
+  cmp "$e/control-1-image.config" "$e/$trial-image.config"
+  for type in task_struct mm_struct sk_buff bio net_device module; do
+   diff -u "$e/control-1-$type.layout" "$e/$trial-$type.layout"
+  done
+ done
+ python3 - "$e" <<'PYREPRO'
+import json
+from pathlib import Path
+import sys
+root = Path(sys.argv[1])
+def digest(n):
+    return (root / (n + "-image.sha256")).read_text().split()[0]
+report = {"same_trial_variant_image_hash": {
+    "pgo": digest("control-1") == digest("control-2"),
+    "bolt": digest("optimized-1") == digest("optimized-2"),
+}, "image_hashes": {n: digest(n) for n in ("control-1", "optimized-1", "optimized-2", "control-2")},
+    "sampled_btf_layouts_equal": True,
+    "full_kmi_or_device_validated": False}
+(root / "reproducibility.json").write_text(json.dumps(report, indent=2) + "\n")
+PYREPRO
 elif [[ "$phase" == bolt ]]; then
  stage=bolt-tools
  printf 'BOLT stage: %s\n' "$stage"
