@@ -3,8 +3,8 @@
   "source": {
     "repository": "Zhanfg/Charon",
     "ref": "research/sddc-slot-shadow-118",
-    "commit": "f0b43d9d08c1aba8e4e5c60f97e0694d925b749c",
-    "tree": "c0c1546f357bd11cb52d36f447b9aaf0ed63b88c",
+    "commit": "b060b65f88bf0d901e04e1a86c4325ee7cdd5485",
+    "tree": "70e179f63c6ea7b40aeccd6d86ee6a0bd587cf76",
     "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
     "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
     "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
@@ -16,7 +16,7 @@
       "drivers/block/zram/Kconfig": "6ff19087de6bfd511fe7d605e23420a69965135b",
       "drivers/block/zram/Makefile": "338636f20c9a89aea85efd566393ec0f2cf44139",
       "drivers/block/zram/zcomp.c": "942fc6f3d5dc80c6f8c3e62c6ddea5b1c413b040",
-      "drivers/block/zram/zram_drv.c": "190b32c582331de745a947c413ee9b0da82624c5",
+      "drivers/block/zram/zram_drv.c": "a1172fe9359295ed99ddaa6695f2e52075e93305",
       "crypto/Kconfig": "1864aab91a7000ce54d4759f8e1ebd5bec6afd4d",
       "crypto/Makefile": "7829045340540e99c28b559e5034e40781b07f00",
       "crypto/lz4kd.c": "4e4d385384a7148bd8f25d6ddb290e887974c695",
@@ -43,7 +43,8 @@
       "mm/page_io.c": "274db3eefd25f7f948f76fbeee36ef6872579637",
       "drivers/md/dm.c": "77514bdcfeeb22872f725014db4bf98cbe93f5da",
       "include/linux/device-mapper.h": "f061a4160241ef79510ca0ceaae10d777cb6d527",
-      "drivers/block/zram/charon_wb_frame.h": "5856ffa205bc4587aeadfaa15b9fbd9338e2c073"
+      "drivers/block/zram/charon_wb_frame.h": "5856ffa205bc4587aeadfaa15b9fbd9338e2c073",
+      "drivers/block/zram/charon_wb_pack.h": "08208b49ae691a1f34242b9cf8b4e2c03addd615"
     },
     "original_import": "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   },
