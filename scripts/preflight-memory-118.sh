@@ -4,6 +4,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 e="$root/evidence"; w="$root/fast-work"
 mkdir -p "$e" "$w"
 export CHARON_BATCH=memory CHARON_CLANG_MAJOR=18
+git -C "$root" rev-parse HEAD > "$e/control.sha"
 bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
 cd "$w/common"
 bindir="$(cat "$w/compiler-bindir")"
@@ -27,7 +28,11 @@ d=diff(read_config(p/"source.defconfig"),read_config(p/"source-canonical.defconf
 if d: raise SystemExit("source configuration semantics changed; inspect evidence")
 PYCONF
 scripts/config --file out/.config -e ZRAM -e KUNIT -e CRYPTO_LZ4KD -e CRYPTO_ZSTD_PAGE -e ZRAM_CHARON_SDDC_EXPERIMENTAL -e ZRAM_CHARON_SDDC_KUNIT_TEST -e ZRAM_CHARON_SDDC_SHADOW
+if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
+ scripts/config --file out/.config -e DEVTMPFS
+fi
 km olddefconfig 2>&1 | tee "$e/overlay.log"
+if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then grep -qx 'CONFIG_DEVTMPFS=y' out/.config; fi
 for name in ZRAM KUNIT CRYPTO_LZ4KD CRYPTO_ZSTD_PAGE ZRAM_CHARON_SDDC_EXPERIMENTAL ZRAM_CHARON_SDDC_KUNIT_TEST ZRAM_CHARON_SDDC_SHADOW ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4; do
  grep -qx "CONFIG_$name=y" out/.config
 done
@@ -42,3 +47,10 @@ set -- crypto/lz4kd.o crypto/zstd-page.o lib/lz4kd/lz4kd_encode.o lib/lz4kd/lz4k
 km -j2 "$@" 2>&1 | tee "$e/targeted-build.log"
 for target in "$@"; do test -s "out/$target"; sha256sum "out/$target"; done > "$e/object-sha256.txt"
 printf '%s\n' 'Targeted objects only; no full link, CRC acceptance, KUnit execution or flashable artifact.' > "$e/limitations.txt"
+
+if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
+ km -j"$(nproc)" Image 2>&1 | tee "$e/runtime-build.log"
+ test -s out/arch/arm64/boot/Image
+ cmp "$e/final.config" out/.config
+ bash "$root/scripts/run-memory-shadow-guest.sh" "$w/common" "$e"
+fi

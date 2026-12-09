@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="$(realpath "$1")"
+e="$(realpath "$2")"
+image="$src/out/arch/arm64/boot/Image"
+test -s "$image"
+temp="$(mktemp -d)"
+trap 'rm -rf -- "$temp"' EXIT
+mkdir -p "$temp/initramfs"/{proc,sys,dev}
+cat > "$temp/init.c" <<'C'
+#include <errno.h>
+#include <stdio.h>
+#include <sys/mount.h>
+#include <sys/reboot.h>
+#include <sys/wait.h>
+#include <unistd.h>
+int main(void) {
+    if (getpid()!=1) return 2;
+    int failed=1, status;
+    if (!mount("proc","/proc","proc",0,0) && !mount("sysfs","/sys","sysfs",0,0)
+        && !mount("devtmpfs","/dev","devtmpfs",0,0)) {
+        pid_t pid=fork();
+        if (!pid) { execl("/shadow-test","shadow-test",(char *)0); _exit(127); }
+        if (pid>0 && waitpid(pid,&status,0)==pid && WIFEXITED(status) && !WEXITSTATUS(status)) failed=0;
+    }
+    puts(failed ? "CHARON_GUEST_FAIL" : "CHARON_GUEST_PASS");
+    fflush(NULL);
+    reboot(RB_POWER_OFF);
+    return 1;
+}
+C
+gcc=aarch64-linux-gnu-gcc
+"$gcc" -O2 -Wall -Wextra -Werror -static "$temp/init.c" -o "$temp/initramfs/init"
+"$gcc" -std=c17 -O2 -Wall -Wextra -Werror -static "$src/Documentation/charon/memory/tests/zram-shadow-smoke.c" -o "$temp/initramfs/shadow-test"
+(cd "$temp/initramfs"; printf '%s\n' . ./init ./shadow-test ./proc ./sys ./dev | cpio --quiet -o -H newc > "$temp/init.cpio")
+sha256sum "$image" "$temp/init.cpio" > "$e/guest-input.sha256"
+qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 1024M -smp 2 \
+ -nodefaults -nic none -display none -monitor none -serial stdio -no-reboot \
+ -kernel "$image" -initrd "$temp/init.cpio" \
+ -append 'console=ttyAMA0 rdinit=/init kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1' \
+ > "$e/memory-guest.serial" 2>&1 &
+pid=$!
+if ! timeout 180 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$pid"; then
+ kill "$pid" 2>/dev/null || true
+ wait "$pid" || true
+ exit 124
+fi
+wait "$pid"
+python3 - "$e/memory-guest.serial" <<'PY'
+import re, sys
+from pathlib import Path
+log=Path(sys.argv[1]).read_text(errors="replace")
+for name in ("charon-sddc-pool", "charon-sddc-record", "charon_zram_shadow"):
+    if len(re.findall(r"\bok\s+\d+\s+(?:-\s+)?"+re.escape(name)+r"\s*$",log,re.M)) != 1:
+        raise SystemExit("missing suite PASS: "+name)
+if re.search(r"\bnot ok\b|CHARON_(?:GUEST|SDDC_SHADOW)_FAIL|Kernel panic",log):
+    raise SystemExit("guest failure in serial evidence")
+for marker in ("CHARON_SDDC_SHADOW_PASS","CHARON_GUEST_PASS","reboot: Power down"):
+    if marker not in log:
+        raise SystemExit("missing "+marker)
+print("3 ARM64 KUnit suites and real scratch-slot shadow smoke passed.")
+PY
+sha256sum "$e/memory-guest.serial" > "$e/memory-guest-serial.sha256"
+printf '%s\n' 'Tested isolated ARM64 guest only; no ABI, Alias/Delta, OEM, or device acceptance.' > "$e/limitations.txt"
