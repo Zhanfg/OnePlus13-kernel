@@ -13,6 +13,10 @@ ROW = re.compile(
     r"compressed=(\d+)->(\d+) pool=(\d+)->(\d+)(?: elapsed_ns=(\d+))?"
 )
 ZSTD = re.compile(r"\bzstd-page: cctx=(\d+) generic-cctx=\d+ dctx=(\d+) bytes per transform$")
+ACCOUNT = re.compile(
+    r"CHARON_META_ACCOUNT_PASS table=(\d+) pool=(\d+) stamp=(\d+) "
+    r"slab=(\d+) queue_subset=(\d+) scratch=(\d+)"
+)
 CPUS = re.compile(r"\bsmp: Brought up \d+ nodes?, (\d+) CPUs?$")
 
 
@@ -27,8 +31,38 @@ def unique(matches, name):
     return values[0]
 
 
+
+def account_backing(lines):
+    """Optional newer guest evidence; never silently drop a malformed row."""
+    rows = [line for line in lines if line.startswith("CHARON_META_ACCOUNT_PASS")]
+    if not rows:
+        return None
+    row = unique(rows, "metadata backing")
+    match = ACCOUNT.fullmatch(row)
+    if not match:
+        raise ValueError("malformed metadata backing")
+    table, pool, stamp, slab, queue, scratch = map(int, match.groups())
+    # The verified guest budget fixture uses a distinct 16 MiB scratch device.
+    slots = 16 * 1024 * 1024 // PAGE
+    if (table != slots * 24 or stamp != slots * 8 or scratch != PAGE
+            or not 0 < queue <= slab or not pool or pool % PAGE):
+        raise ValueError("inconsistent metadata backing")
+    return {
+        "scope": "costs measured on a separate scratch device of the same configured capacity",
+        "capacity_bytes": slots * PAGE,
+        "slot_table_backing_bytes": table,
+        "timestamp_increment_bytes": stamp,
+        "scratch_fixture_pool_backing_bytes": pool,
+        "shadow_slab_object_bytes": slab,
+        "shadow_queue_subset_bytes": queue,
+        "shadow_scratch_page_bytes": scratch,
+        "shadow_known_increment_bytes": slab + scratch,
+    }
+
+
 def measure(log):
     lines = log.splitlines()
+    metadata = account_backing(lines)
     if lines.count("CHARON_NATIVE_RECOMP_PASS") != 1 or lines.count("CHARON_GUEST_PASS") != 1:
         raise ValueError("missing unique guest and recompression pass markers")
     if any("CHARON_NATIVE_RECOMP_FAIL" in line or "CHARON_GUEST_FAIL" in line for line in lines):
@@ -84,10 +118,27 @@ def measure(log):
         a, b = cells.values()
         if any(a[key] != b[key] for key in ("logical_bytes", "compressed_before", "pool_before")):
             raise ValueError(f"trials do not start with the same LZ4 baseline at {size} slots")
+        if metadata is not None:
+            # The matrix measures ordinary recompression, not the age path.
+            # Model the additional fixed costs without double-counting the queue.
+            for trial in cells.values():
+                after_stamp = trial["net_saved_upper_bound"] - metadata["timestamp_increment_bytes"]
+                trial["modeled_net_after_timestamp_upper_bound"] = after_stamp
+                trial["modeled_net_after_timestamp_and_shadow_upper_bound"] = (
+                    after_stamp - metadata["shadow_known_increment_bytes"]
+                )
         grid.append({"slots": size, "algorithms": cells})
-    return {"schema_version": 2, "online_cpus": cpus, "page_bytes": PAGE,
-            "scope": "synthetic guest; stream pages only; elapsed is whole sysfs call, not per-page or device latency",
-            "sizes": grid}
+    report = {"schema_version": 3 if metadata is not None else 2,
+              "online_cpus": cpus, "page_bytes": PAGE,
+              "scope": "synthetic guest; whole sysfs latency, not device or per-page latency",
+              "sizes": grid}
+    if metadata is not None:
+        report["known_fixed_cost_model"] = metadata
+        report["fixed_cost_limits"] = (
+            "ordinary matrix plus separate timestamp/shadow inputs; neither measured age-mode "
+            "net savings nor total physical accounting; excludes workqueue/vmalloc overhead"
+        )
+    return report
 
 
 def main():
