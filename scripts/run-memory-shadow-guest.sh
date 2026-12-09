@@ -67,5 +67,6 @@ for marker in ("CHARON_NATIVE_RECOMP_PASS","CHARON_SDDC_OWNER_RETIRE_PASS","CHAR
         raise SystemExit("missing "+marker)
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
+python3 "$root/scripts/report-zram-recompression.py" "$e/memory-guest.serial" > "$e/recompression.json"
 sha256sum "$e/memory-guest.serial" > "$e/memory-guest-serial.sha256"
 printf '%s\n' 'Tested isolated ARM64 guest only; no ABI, Alias/Delta, OEM, or device acceptance.' > "$e/limitations.txt"
