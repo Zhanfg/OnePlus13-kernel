@@ -27,3 +27,7 @@ jobs:
           gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/tmpfs-acl-smoke-118.c
           gcc -DACL_CANDIDATE -O2 -fsyntax-only -Wall -Wextra -Werror tests/tmpfs-acl-smoke-118.c
           python3 -m py_compile scripts/run-tmpfs-acl-118.py
+      - name: Check isolated OverlayFS fixture syntax
+        run: |
+          gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/overlayfs-smoke-118.c
+          python3 -m py_compile scripts/run-overlayfs-118.py
