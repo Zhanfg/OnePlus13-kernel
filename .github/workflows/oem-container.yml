@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, pgo20-bolt-train, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, pgo20-bolt-train, pgo20-bolt-apply, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -547,6 +547,56 @@ jobs:
         with:
           name: pgo20-bolt-training-profiles
           path: bolt-training-profiles/
+          retention-days: 7
+          if-no-files-found: error
+
+  pgo20-bolt-apply:
+    if: inputs.mode == 'pgo20-bolt-apply'
+    needs: preflight-static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-bolt-host-tools-checkpoint
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48392059042
+          github-token: ${{ github.token }}
+          path: bolt-host-input/
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48328721204
+          github-token: ${{ github.token }}
+          path: pgo20-input/
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-bolt-training-profiles
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48403711215
+          github-token: ${{ github.token }}
+          path: bolt-profile-input/
+      - name: Rewrite the compiler and linker and verify exact smoke output
+        run: bash scripts/apply-bolt-profiles.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-apply-evidence
+          path: bolt-apply-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo20-bolt-unqualified-compiler
+          path: bolt-apply-candidate/
           retention-days: 7
           if-no-files-found: error
 
