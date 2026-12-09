@@ -49,7 +49,7 @@ def read_inputs(input_dir):
     return validated
 
 
-def replay(input_dir, output_dir, guest_source, firmware_dir, writeback=False):
+def replay(input_dir, output_dir, guest_source, firmware_dir, writeback=False, recompress=False):
     validated = read_inputs(input_dir)
     output_dir.mkdir()
     with tempfile.TemporaryDirectory(prefix="charon-zram-118-") as tmp:
@@ -72,7 +72,11 @@ def replay(input_dir, output_dir, guest_source, firmware_dir, writeback=False):
                 for mod in ("zsmalloc.ko", "zram.ko"):
                     newc_entry(out, mod, stat.S_IFREG | 0o644, validated[variant, mod])
                 newc_entry(out, "TRAILER!!!", 0)
-            guest_args = f"{algorithm} writeback" if writeback else algorithm
+            guest_args = algorithm
+            if writeback:
+                guest_args += " writeback"
+            if recompress:
+                guest_args += " recompress"
             cmd = ["qemu-system-aarch64"]
             if firmware_dir:
                 cmd += ["-L", str(firmware_dir)]
@@ -89,12 +93,16 @@ def replay(input_dir, output_dir, guest_source, firmware_dir, writeback=False):
             marker = f"CHARON_ZRAM_PASS {algorithm} pages=16 page_size=4096".encode()
             lines = log_data.splitlines()
             writeback_marker = b"CHARON_ZRAM_WRITEBACK_PASS budget=1 writes=1 reads=1"
+            recompress_marker = b"CHARON_ZRAM_RECOMPRESS_PASS algorithm=zstd pages=16"
             if (lines.count(marker) != 1 or lines.count(writeback_marker) != int(writeback)
+                    or lines.count(recompress_marker) != int(recompress)
                     or b"CHARON_ZRAM_FAIL" in log_data
                     or b"reboot: Power down" not in log_data):
                 raise ValueError(f"Guest assertion or shutdown not verified; see {log_path}")
             if writeback:
                 print(f"{variant}: {writeback_marker.decode()}")
+            if recompress:
+                print(f"{variant}: {recompress_marker.decode()}")
             print(f"{variant}: {marker.decode()} serial_sha256={hashlib.sha256(log_data).hexdigest()}")
 
 
@@ -105,11 +113,13 @@ def main():
     parser.add_argument("--qemu-firmware-dir", type=pathlib.Path)
     parser.add_argument("--writeback", action="store_true",
                         help="also validate the writeback budget using volatile guest RAM")
+    parser.add_argument("--recompress", action="store_true",
+                        help="also validate idle-page ZSTD recompression inside the guest")
     args = parser.parse_args()
     try:
         replay(args.input_dir, args.output_dir,
                pathlib.Path(__file__).resolve().parents[1] / "tests" / "zram-smoke-118.c",
-               args.qemu_firmware_dir, args.writeback)
+               args.qemu_firmware_dir, args.writeback, args.recompress)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"ZRAM guest validation failed: {exc}\n")
 

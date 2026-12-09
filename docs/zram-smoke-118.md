@@ -64,3 +64,23 @@ On the pinned stock and LZ4 Debug artifacts, both arms passed on QEMU ARM64
 progressed from `0 0 0` to `1 0 1` to `1 1 1` and reset to `0 0 0`.
 This verifies functional writeback and budgeting in an isolated VM, not storage
 latency, real swap behavior, flash wear, live memory policy or phone support.
+
+## Optional idle-page recompression regression
+
+```sh
+python3 scripts/run-zram-smoke-118.py ./inputs ./new-recompression-logs --recompress
+```
+
+The guest registers ZSTD at priority 1 without changing the primary compressor.
+It seeds 16 synthetic patterned pages, verifies an unregistered algorithm is
+rejected, and confirms a recompress request leaves unmarked pages unchanged.
+After explicit idle marking, the compressed payload must shrink. Another pass
+using the same compressor must leave its size unchanged. The test verifies all
+bytes through direct I/O and confirms reset releases the compressed data.
+
+In the pinned QEMU ARM64 Debug replay the same 64 KiB of synthetic input
+changed from 5,615 to 1,760 compressed bytes with LZO-RLE as primary, and
+from 5,216 to 1,760 bytes with LZ4 as primary. These are stored payload bytes
+(`mm_stat`), not total allocator memory, throughput, workload gains or device
+measurements. Both arms also passed when run sequentially with
+`--writeback --recompress` in each guest. No QEMU drive is attached.

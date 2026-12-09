@@ -113,6 +113,17 @@ static void expect_backing_stats(unsigned long long count, unsigned long long re
                  "expected exact 4 KiB backing counters");
 }
 
+static void expect_rejected_write(const char *path, const char *request, int expected_errno)
+{
+    int fd = open(path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        fail(path);
+    ssize_t result = write(fd, request, strlen(request));
+    assert_check(result == -1 && errno == expected_errno, path);
+    if (close(fd) < 0)
+        fail("close rejected sysfs control");
+}
+
 static void check_writeback(void)
 {
     /* The launcher never adds a disk. ram0 is the pre-existing volatile brd device
@@ -140,14 +151,8 @@ static void check_writeback(void)
     if (fsync(fd) < 0)
         fail("flush zram before writeback");
 
-    int limit_fd = open("/sys/block/zram0/writeback", O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (limit_fd < 0)
-        fail("open writeback control");
     const char page_request[] = "page_index=0";
-    ssize_t blocked = write(limit_fd, page_request, sizeof(page_request) - 1);
-    assert_check(blocked == -1 && errno == EIO, "zero budget rejects a writeback request");
-    if (close(limit_fd) < 0)
-        fail("close writeback control");
+    expect_rejected_write("/sys/block/zram0/writeback", page_request, EIO);
     expect_backing_stats(0, 0, 0);
 
     write_attr("/sys/block/zram0/writeback_limit", "1");
@@ -167,6 +172,74 @@ static void check_writeback(void)
     puts("CHARON_ZRAM_WRITEBACK_PASS budget=1 writes=1 reads=1");
 }
 
+static unsigned long long stored_bytes(unsigned long long expected_original)
+{
+    char text[512];
+    unsigned long long original, compressed;
+    read_attr("/sys/block/zram0/mm_stat", text, sizeof(text));
+    assert_check(sscanf(text, "%llu %llu", &original, &compressed) == 2 &&
+                 original == expected_original, "recompression preserves original page count");
+    return compressed;
+}
+
+static void recompression_pattern(uint8_t *out, unsigned page)
+{
+    for (size_t i = 0; i < 4096; i++)
+        out[i] = (uint8_t)(page * 5U + 3U * (i / 64U));
+}
+
+static void check_recompression(const char *primary)
+{
+    enum { page_size = 4096, pages = 16 };
+    const unsigned long long original = (unsigned long long)page_size * pages;
+    const char *control = "/sys/block/zram0/recompress";
+    const char *request = "type=idle algo=zstd";
+    write_attr("/sys/block/zram0/recomp_algorithm", "algo=zstd priority=1");
+    char text[512];
+    read_attr("/sys/block/zram0/recomp_algorithm", text, sizeof(text));
+    assert_check(!strncmp(text, "#1: ", 4) && matches_active(text, "zstd"),
+                 "registered ZSTD as the secondary compressor");
+    write_attr("/sys/block/zram0/disksize", "4194304");
+    int fd = open("/dev/zram0", O_RDWR | O_DIRECT | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0)
+        fail("open zram0 for recompression");
+    alignas(page_size) uint8_t sent[page_size], received[page_size];
+    for (unsigned i = 0; i < pages; i++) {
+        recompression_pattern(sent, i);
+        if (pwrite(fd, sent, sizeof(sent), (off_t)i * page_size) != sizeof(sent))
+            fail("seed ZRAM recompression pages");
+    }
+    if (fsync(fd) < 0)
+        fail("flush zram before recompression");
+    unsigned long long before = stored_bytes(original);
+    assert_check(before > 0 && before < original, "primary compressor stores the fixture");
+    expect_rejected_write(control, "type=idle algo=not-configured", EINVAL);
+    write_attr(control, request);
+    assert_check(stored_bytes(original) == before, "unmarked pages not recompressed");
+    write_attr("/sys/block/zram0/idle", "all");
+    write_attr(control, request);
+    unsigned long long after = stored_bytes(original);
+    assert_check(after > 0 && after < before, "secondary compressor reduces payload bytes");
+    write_attr("/sys/block/zram0/idle", "all");
+    write_attr(control, request);
+    assert_check(stored_bytes(original) == after, "repeat pass with same compressor is stable");
+    for (unsigned i = 0; i < pages; i++) {
+        recompression_pattern(sent, i);
+        if (pread(fd, received, sizeof(received), (off_t)i * page_size) != sizeof(received))
+            fail("read recompressed zram page");
+        assert_check(!memcmp(sent, received, sizeof(sent)), "exact recompressed page round trip");
+    }
+    read_attr("/sys/block/zram0/comp_algorithm", text, sizeof(text));
+    assert_check(matches_active(text, primary), "primary compressor did not change");
+    if (close(fd) < 0)
+        fail("close recompression zram");
+    write_attr("/sys/block/zram0/reset", "1");
+    expect_attribute("/sys/block/zram0/disksize", "0\n");
+    assert_check(stored_bytes(0) == 0, "reset clears compressed data");
+    printf("recompression payload bytes: %llu -> %llu\n", before, after);
+    puts("CHARON_ZRAM_RECOMPRESS_PASS algorithm=zstd pages=16");
+}
+
 int main(int argc, char **argv)
 {
     if (getpid() != 1) {
@@ -174,8 +247,17 @@ int main(int argc, char **argv)
         return 2;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
-    assert_check((argc == 2 || (argc == 3 && !strcmp(argv[2], "writeback"))) &&
+    assert_check(argc >= 2 && argc <= 4 &&
                  (!strcmp(argv[1], "lz4") || !strcmp(argv[1], "lzo-rle")), "expected test arguments");
+    int writeback = 0, recompress = 0;
+    for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "writeback") && !writeback)
+            writeback = 1;
+        else if (!strcmp(argv[i], "recompress") && !recompress)
+            recompress = 1;
+        else
+            assert_check(0, "unrecognized or duplicate test option");
+    }
     struct utsname info;
     if (uname(&info) < 0)
         fail("uname");
@@ -230,8 +312,10 @@ int main(int argc, char **argv)
     write_attr("/sys/block/zram0/reset", "1");
     read_attr("/sys/block/zram0/disksize", info_buf, sizeof(info_buf));
     assert_check(!strcmp(info_buf, "0\n"), "reset disksize is zero");
-    if (argc == 3)
+    if (writeback)
         check_writeback();
+    if (recompress)
+        check_recompression(argv[1]);
     printf("CHARON_ZRAM_PASS %s pages=16 page_size=4096\n", argv[1]);
     halt(1);
 }
