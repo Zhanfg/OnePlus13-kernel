@@ -38,7 +38,7 @@ int main(void) {
 C
 gcc=aarch64-linux-gnu-gcc
 "$gcc" -O2 -Wall -Wextra -Werror -static "$temp/init.c" -o "$temp/initramfs/init"
-"$gcc" -std=c17 -O2 -Wall -Wextra -Werror -static "$src/Documentation/charon/memory/tests/zram-shadow-smoke.c" -o "$temp/initramfs/shadow-test"
+"$gcc" -std=c17 -O2 -Wall -Wextra -Werror -static -pthread "$src/Documentation/charon/memory/tests/zram-shadow-smoke.c" -o "$temp/initramfs/shadow-test"
 (cd "$temp/initramfs"; printf '%s\n' . ./init ./shadow-test ./proc ./sys ./dev | cpio --quiet -o -H newc > "$temp/init.cpio")
 sha256sum "$image" "$temp/init.cpio" > "$e/guest-input.sha256"
 run_guest() {
@@ -67,6 +67,8 @@ if re.search(r"\bnot ok\b|CHARON_(?:GUEST|SDDC_SHADOW|SDDC_SWAP|SDDC_OWNER(?:_RE
 for marker in ("CHARON_RECOMP_WINDOW_PASS","CHARON_NATIVE_RECOMP_MATRIX_PASS","CHARON_NATIVE_RECOMP_PASS","CHARON_SDDC_OWNER_RETIRE_PASS","CHARON_SDDC_OWNER_PASS","CHARON_SDDC_SWAP_PASS","CHARON_SDDC_SHADOW_PASS","CHARON_GUEST_PASS","reboot: Power down"):
     if marker not in log:
         raise SystemExit("missing "+marker)
+if not re.search(r"^CHARON_RECOMP_CONCURRENT_PASS read_ops=[1-9][0-9]* write_ops=[1-9][0-9]*\s*$", log, re.M):
+    raise SystemExit("missing positive concurrent I/O evidence")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
