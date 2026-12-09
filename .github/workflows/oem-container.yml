@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab]
         default: fast
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -742,4 +742,115 @@ jobs:
         with:
           name: batch-comparison
           path: batch-report/
+          retention-days: 14
+  batch04-lab:
+    if: inputs.mode == 'batch04-lab'
+    name: batch04-lab / ${{ matrix.batch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        batch: [batch04]
+    env:
+      CHARON_BATCH: ${{ matrix.batch }}
+      CHARON_MODE: debug
+      CHARON_CLANG_MAJOR: '18'
+      OEM118_PROFILE: stock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated batch runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time kmod
+          mkdir -p evidence
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-${{ matrix.batch }}-${{ github.run_id }}
+          restore-keys: |
+            charon-batch-v1-r510928-${{ matrix.batch }}-
+            charon-batch-v1-r510928-batch03-
+            charon-strict-v2-118-2a4726b-r510928-stock-
+            charon-strict-v1-118-2a4726b-r510928-stock-
+      - name: Build pinned cumulative source
+        run: bash scripts/build-fast-118.sh
+      - name: Inspect signed optional modules
+        run: |
+          set -euo pipefail
+          for name in adios zram; do
+            mapfile -t found < <(find fast-work/install/lib/modules -type f -name "$name.ko")
+            test "${#found[@]}" = 1
+            test -n "$(modinfo -F signer "${found[0]}")"
+            modinfo "${found[0]}" >> evidence/batch-modinfo.txt
+          done
+          if [[ "$CHARON_BATCH" == batch04 ]]; then
+            for name in sch_cake sch_pie tcp_brutal ip_set ip_set_hash_ip ip_set_hash_net xt_set ip6table_nat sch_fq_pie ntfs3; do
+              mapfile -t found < <(find fast-work/install/lib/modules -type f -name "$name.ko")
+              test "${#found[@]}" = 1
+              test -n "$(modinfo -F signer "${found[0]}")"
+              modinfo "${found[0]}" >> evidence/batch-modinfo.txt
+            done
+          fi
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-${{ matrix.batch }}-${{ github.run_id }}
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.batch }}-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ${{ matrix.batch }}-unvalidated-guest-inputs
+          path: |
+            outputs/
+            debug-outputs/
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+  batch04-compare:
+    if: inputs.mode == 'batch04-lab'
+    needs: batch04-lab
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: batch04-evidence
+          path: batch04-evidence/
+      - uses: actions/download-artifact@v4
+        with:
+          name: batch03-evidence
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48330427432
+          github-token: ${{ github.token }}
+          path: batch03-evidence/
+      - name: Compare actual module, config and ABI evidence
+        run: |
+          set -euo pipefail
+          mkdir -p batch04-report
+          python3 scripts/check-batch04-118.py batch03-evidence batch04-evidence | tee batch04-report/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch04-comparison
+          path: batch04-report/
           retention-days: 14
