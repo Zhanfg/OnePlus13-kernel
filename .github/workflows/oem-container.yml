@@ -1,33 +1,928 @@
-name: Fusion Kernel OEM container candidate
+name: Charon 6.6.118 Fast / Debug / Full
+run-name: Charon118 ${{ inputs.mode }} / ${{ inputs.profile }} @ ${{ github.ref_name }}
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Build lane
+        type: choice
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        default: fast
+      targeted_preflight:
+        description: Compile selected objects during configuration-only preflight
+        type: boolean
+        default: false
+      preflight_batch:
+        description: Immutable source for configuration-only preflight
+        type: choice
+        options: [stock, batch01, batch02, batch03, batch04]
+        default: stock
+      profile:
+        description: Verified OEM source or isolated native LZ4 default experiment
+        type: choice
+        options:
+          - stock
+          - memory-lz4
+        default: stock
+      cache_probe:
+        description: Audit public CCTV18 cache in separate unprivileged job
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
+  preflight-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate control scripts, workflows and source locks
+        run: |
+          python3 -m unittest discover -s preflight -v
+          python3 preflight/runner.py --report preflight-evidence/static.json static --root .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: preflight-static-evidence
+          path: preflight-evidence/
+          retention-days: 14
+          if-no-files-found: warn
   build:
+    needs: preflight-static
+    if: inputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    env:
+      OEM118_PROFILE: ${{ inputs.profile }}
+      CCACHE_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/Ruby /usr/local/share/boost /usr/local/share/powershell /usr/local/lib/node_modules/typescript
+          sudo apt-get clean
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison build-essential ca-certificates ccache cmake cpio curl file flex git jq libelf-dev libncurses-dev libssl-dev lz4 lzip python3 rsync unzip zip zlib1g-dev zstd gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          mkdir -p "$HOME/bin" evidence
+          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
+          chmod +x "$HOME/bin/repo"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          git config --global user.name 'Charon CI'
+          git config --global user.email 'charon-ci@users.noreply.github.com'
+          df -h | tee evidence/runner-disk.txt
+      - name: Pinned OEM build
+        run: python3 scripts/disk-guard-118.py --evidence evidence -- bash scripts/build-oem-118.sh
+      - name: Collect full-build diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oem118-build-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  cache-probe:
+    needs: preflight-static
+    if: inputs.cache_probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and inventory public cache
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zstd ccache
+          mkdir -p cache-evidence
+          bash scripts/audit-cctv18-cache.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cctv18-cache-evidence
+          path: cache-evidence/
+          if-no-files-found: warn
+          retention-days: 14
+
+  fast-debug:
+    needs: preflight-static
+    if: inputs.mode == 'fast' || inputs.mode == 'debug'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      CHARON_MODE: ${{ inputs.mode }}
+      OEM118_PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves
+          mkdir -p evidence
+          df -h > evidence/runner-disk.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-fast
+          key: charon-strict-v2-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
+          restore-keys: |
+            charon-strict-v2-118-2a4726b-r510928-${{ inputs.profile }}-
+            charon-strict-v1-118-2a4726b-r510928-${{ inputs.profile }}-
+      - name: Build selected lane
+        run: bash scripts/build-fast-118.sh
+      - name: Save verified build cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache-fast
+          key: charon-strict-v2-118-2a4726b-r510928-${{ inputs.profile }}-${{ github.run_id }}
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - name: Upload diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charon-${{ inputs.mode }}-evidence
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
+      - name: Upload research Image
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: charon-${{ inputs.mode }}-unvalidated-image
+          path: outputs/
+          retention-days: 14
+          if-no-files-found: error
+      - name: Upload debug symbols and modules
+        if: always() && inputs.mode == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: charon-debug-symbols-and-modules
+          path: debug-outputs/
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: warn
+
+  ecs-lab:
+    needs: preflight-static
+    if: inputs.mode == 'cache-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare cache toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake ninja-build g++ ccache libzstd-dev libxxhash-dev
+      - name: Build and qualify ECS candidate
+        run: bash scripts/build-ecs-lab.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: charon-ecs-lab-evidence
+          path: cache-lab-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+  oem-toolchain-audit:
+    needs: preflight-static
+    if: inputs.mode == 'cache-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify official source references
+        run: bash scripts/audit-oem-toolchain.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: charon-toolchain-audit-evidence
+          path: toolchain-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+
+  compiler-lab:
+    needs: preflight-static
+    if: inputs.mode == 'compiler-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {id: clang18-control, major: '18', tune: generic}
+          - {id: clang19, major: '19', tune: generic}
+          - {id: clang19-oryon, major: '19', tune: oryon-1}
+          - {id: clang20, major: '20', tune: generic}
+    name: compiler-lab / ${{ matrix.id }}
+    env:
+      CHARON_MODE: fast
+      OEM118_PROFILE: stock
+      CHARON_CLANG_MAJOR: ${{ matrix.major }}
+      CHARON_TUNE: ${{ matrix.tune }}
+      CHARON_CCACHE_DIR: ${{ github.workspace }}/.ccache-compiler-lab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p evidence
+          df -h > evidence/runner-disk.txt
+          nproc > evidence/runner-cpus.txt
+          free -h > evidence/runner-memory.txt
+      - name: Cold compiler comparison
+        run: bash scripts/build-fast-118.sh
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compiler-${{ matrix.id }}-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: compiler-${{ matrix.id }}-unvalidated-image
+          path: outputs/
+          retention-days: 7
+          if-no-files-found: error
+
+  pgo-train:
+    needs: preflight-static
+    if: inputs.mode == 'pgo-lab'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare runner
+        with:
+          persist-credentials: false
+      - name: Prepare isolated compiler runner
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
-          sudo apt-get clean
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           sudo apt-get update -qq
-          sudo apt-get install -y -qq bc bison build-essential ca-certificates ccache cmake cpio curl file flex git jq libelf-dev libncurses-dev libssl-dev lz4 lzip python3 rsync unzip zip zlib1g-dev zstd gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
-          mkdir -p "$HOME/bin"
-          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "$HOME/bin/repo"
-          chmod +x "$HOME/bin/repo"
-          echo "$HOME/bin" >> "$GITHUB_PATH"
-          git config --global user.name 'Fusion CI'
-          git config --global user.email 'fusion-ci@users.noreply.github.com'
-          df -h
-      - name: Build complete OEM candidate
-        run: bash scripts/build-oem-container.sh
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Compile instrumented Clang and train on kernel
+        run: bash scripts/build-pgo-118.sh train
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: oem-container-build-evidence
-          path: evidence/
-          if-no-files-found: warn
+          name: pgo-training-evidence
+          path: pgo-evidence/
           retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-kernel-pgo-profile
+          path: pgo-profile/
+          retention-days: 14
+          if-no-files-found: error
+  pgo-optimize:
+    if: inputs.mode == 'pgo-lab'
+    needs: pgo-train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: charon-kernel-pgo-profile
+          path: pgo-profile/
+      - name: Prepare isolated compiler runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Build PGO ThinLTO compiler and paired kernel tests
+        run: bash scripts/build-pgo-118.sh optimize
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo-optimized-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo-experimental-compiler
+          path: pgo-candidate/
+          retention-days: 7
+          if-no-files-found: error
+
+  pgo20-train:
+    needs: preflight-static
+    if: inputs.mode == 'pgo20-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated compiler runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Compile instrumented Clang and train on kernel
+        run: bash scripts/build-pgo20-118.sh train
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-training-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-kernel-pgo20-profile
+          path: pgo-profile/
+          retention-days: 14
+          if-no-files-found: error
+  pgo20-optimize:
+    if: inputs.mode == 'pgo20-lab'
+    needs: pgo20-train
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: charon-kernel-pgo20-profile
+          path: pgo-profile/
+      - name: Prepare isolated compiler runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Build PGO ThinLTO compiler and paired kernel tests
+        run: bash scripts/build-pgo20-118.sh optimize
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-optimized-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo20-experimental-compiler
+          path: pgo20-candidate/
+          retention-days: 7
+          if-no-files-found: error
+
+  pgo20-bolt:
+    if: inputs.mode == 'pgo20-lab'
+    needs: pgo20-optimize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-experimental-compiler
+          path: pgo20-input/
+      - name: Prepare isolated BOLT runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time cmake ninja-build libzstd-dev zlib1g-dev
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Build BOLT, train and qualify optimized Clang 20
+        run: bash scripts/build-pgo20-118.sh bolt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo20-bolt-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pgo20-bolt-experimental-compiler
+          path: pgo20-bolt-candidate/
+          retention-days: 14
+          if-no-files-found: error
+
+  pgo20-replay19:
+    if: inputs.mode == 'pgo20-lab'
+    needs: pgo20-optimize
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo20-experimental-compiler
+          path: pgo20-input/
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48113896999
+          github-token: ${{ github.token }}
+          path: pgo19-input/
+      - name: Prepare paired comparison runner
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p pgo-evidence
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Compare PGO Clang 19 and PGO Clang 20 on same runner
+        run: bash scripts/build-pgo20-118.sh replay19
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pgo19-vs-pgo20-evidence
+          path: pgo-evidence/
+          retention-days: 14
+          if-no-files-found: warn
+
+  pgo-replay-18:
+    needs: preflight-static
+    if: inputs.mode == 'pgo-replay-18'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pgo-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48113896999
+          github-token: ${{ github.token }}
+          path: pgo-replay/
+      - name: Prepare same-runner comparison
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p pgo-evidence
+          df -h > pgo-evidence/runner-disk.txt
+          lscpu > pgo-evidence/runner-cpu.txt
+      - name: Verify existing compiler and run Clang 18 vs 19 ABBA replay
+        run: bash scripts/build-pgo-118.sh replay-18
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clang18-vs-pgo19-replay-evidence
+          path: pgo-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+
+  abi-lab:
+    needs: preflight-static
+    if: inputs.mode == 'abi-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {id: clang18, major: '18', variant: native}
+          - {id: clang19, major: '19', variant: native}
+          - {id: clang20, major: '20', variant: native}
+          - {id: clang20-annotation, major: '20', variant: annotation}
+    name: abi-lab / ${{ matrix.id }}
+    env:
+      CHARON_MODE: debug
+      OEM118_PROFILE: stock
+      CHARON_CLANG_MAJOR: ${{ matrix.major }}
+      CHARON_ABI_VARIANT: ${{ matrix.variant }}
+      CHARON_ABI_LAB: '1'
+      CHARON_CCACHE_DIR: ${{ github.workspace }}/.ccache-abi
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          mkdir -p evidence
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-abi
+          key: charon-abi-v1-2a4726b-${{ matrix.id }}-${{ github.run_id }}
+          restore-keys: |
+            charon-abi-v1-2a4726b-${{ matrix.id }}-
+      - name: Full common modules and ABI evidence
+        run: bash scripts/build-fast-118.sh
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: .ccache-abi
+          key: charon-abi-v1-2a4726b-${{ matrix.id }}-${{ github.run_id }}
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abi-${{ matrix.id }}-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+  abi-compare:
+    if: always() && inputs.mode == 'abi-lab'
+    needs: abi-lab
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: abi-*-evidence
+          path: abi-evidence
+      - name: Compare all common symbols
+        run: |
+          mkdir -p abi-report
+          set -o pipefail
+          python3 scripts/compare-compiler-abi.py abi-evidence | tee abi-report/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: abi-comparison
+          path: abi-report/
+          retention-days: 14
+
+  qdisc-lab:
+    needs: preflight-static
+    if: inputs.mode == 'cake-lab' || inputs.mode == 'pie-lab'
+    env:
+      QDISC: ${{ inputs.mode == 'pie-lab' && 'pie' || 'cake' }}
+      QDISC_PROFILE: ${{ inputs.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated queue experiment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves kmod time
+      - name: Compile isolated queue module candidate
+        run: |
+          test "$QDISC_PROFILE" = stock
+          bash scripts/build-qdisc-118.sh "$QDISC"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: charon-${{ env.QDISC }}-experiment-evidence
+          path: ${{ env.QDISC }}-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-${{ env.QDISC }}-unvalidated-guest-inputs
+          path: ${{ env.QDISC }}-guest-inputs/
+          retention-days: 7
+          if-no-files-found: error
+
+  tmpfs-acl-lab:
+    needs: preflight-static
+    if: inputs.mode == 'tmpfs-acl-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      TMPFS_PROFILE: ${{ inputs.profile }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated TMPFS experiment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+      - name: Compile opt-in TMPFS ACL Image and export evidence
+        run: |
+          test "$TMPFS_PROFILE" = stock
+          bash scripts/build-tmpfs-acl-118.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: charon-tmpfs-acl-evidence
+          path: tmpfs-acl-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: charon-tmpfs-acl-unvalidated-guest-inputs
+          path: tmpfs-acl-guest-inputs/
+          retention-days: 7
+          if-no-files-found: error
+
+  batch-lab:
+    needs: preflight-static
+    if: inputs.mode == 'batch-lab'
+    name: batch-lab / ${{ matrix.batch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        batch: [batch01, batch02, batch03]
+    env:
+      CHARON_BATCH: ${{ matrix.batch }}
+      CHARON_MODE: debug
+      CHARON_CLANG_MAJOR: '18'
+      OEM118_PROFILE: stock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated batch runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time kmod
+          mkdir -p evidence
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-${{ matrix.batch }}-${{ github.run_id }}
+          restore-keys: |
+            charon-batch-v1-r510928-${{ matrix.batch }}-
+            charon-strict-v2-118-2a4726b-r510928-stock-
+            charon-strict-v1-118-2a4726b-r510928-stock-
+      - name: Build pinned cumulative source
+        run: bash scripts/build-fast-118.sh
+      - name: Inspect signed optional modules
+        run: |
+          set -euo pipefail
+          for name in adios zram; do
+            mapfile -t found < <(find fast-work/install/lib/modules -type f -name "$name.ko")
+            test "${#found[@]}" = 1
+            test -n "$(modinfo -F signer "${found[0]}")"
+            modinfo "${found[0]}" >> evidence/batch-modinfo.txt
+          done
+          if [[ "$CHARON_BATCH" == batch03 ]]; then
+            for name in sch_cake sch_pie; do
+              mapfile -t found < <(find fast-work/install/lib/modules -type f -name "$name.ko")
+              test "${#found[@]}" = 1
+              test -n "$(modinfo -F signer "${found[0]}")"
+              modinfo "${found[0]}" >> evidence/batch-modinfo.txt
+            done
+          fi
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-${{ matrix.batch }}-${{ github.run_id }}
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.batch }}-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ${{ matrix.batch }}-unvalidated-guest-inputs
+          path: |
+            outputs/
+            debug-outputs/
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+  batch-compare:
+    if: inputs.mode == 'batch-lab'
+    needs: batch-lab
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: batch*-evidence
+          path: batch-evidence/
+      - uses: actions/download-artifact@v4
+        with:
+          name: abi-clang18-evidence
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48101115080
+          github-token: ${{ github.token }}
+          path: batch-evidence/abi-clang18-evidence/
+      - name: Enforce exact configuration and original export gates
+        run: |
+          set -euo pipefail
+          printf '%s  %s\n' 0864d042f2d125e0170a209b40509d61fc0fcc4135d135ab43cc9a712a9c3dbf batch-evidence/abi-clang18-evidence/Module.symvers | sha256sum -c
+          mkdir -p batch-report
+          python3 scripts/check-batches-118.py batch-evidence | tee batch-report/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch-comparison
+          path: batch-report/
+          retention-days: 14
+  batch04-lab:
+    needs: preflight-static
+    if: inputs.mode == 'batch04-lab'
+    name: batch04-lab / ${{ matrix.batch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        batch: [batch04]
+    env:
+      CHARON_BATCH: ${{ matrix.batch }}
+      CHARON_MODE: debug
+      CHARON_CLANG_MAJOR: '18'
+      OEM118_PROFILE: stock
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare isolated batch runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time kmod
+          mkdir -p evidence
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-${{ matrix.batch }}-${{ github.run_id }}
+          restore-keys: |
+            charon-batch-v1-r510928-${{ matrix.batch }}-
+            charon-batch-v1-r510928-batch03-
+            charon-strict-v2-118-2a4726b-r510928-stock-
+            charon-strict-v1-118-2a4726b-r510928-stock-
+      - name: Build pinned cumulative source
+        run: bash scripts/build-fast-118.sh
+      - name: Inspect signed optional modules
+        run: |
+          set -euo pipefail
+          for name in adios zram; do
+            mapfile -t found < <(find fast-work/install/lib/modules -type f -name "$name.ko")
+            test "${#found[@]}" = 1
+            test -n "$(modinfo -F signer "${found[0]}")"
+            modinfo "${found[0]}" >> evidence/batch-modinfo.txt
+          done
+          if [[ "$CHARON_BATCH" == batch04 ]]; then
+            for name in sch_cake sch_pie tcp_brutal ip_set ip_set_hash_ip ip_set_hash_net xt_set ip6table_nat sch_fq_pie ntfs3; do
+              mapfile -t found < <(find fast-work/install/lib/modules -type f -name "$name.ko")
+              test "${#found[@]}" = 1
+              test -n "$(modinfo -F signer "${found[0]}")"
+              modinfo "${found[0]}" >> evidence/batch-modinfo.txt
+            done
+          fi
+      - uses: actions/cache/save@v4
+        if: success()
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-${{ matrix.batch }}-${{ github.run_id }}
+      - name: Collect diagnostics
+        if: always()
+        run: python3 scripts/collect-build-diagnostics.py evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.batch }}-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ${{ matrix.batch }}-unvalidated-guest-inputs
+          path: |
+            outputs/
+            debug-outputs/
+          retention-days: 14
+          compression-level: 0
+          if-no-files-found: error
+  batch04-compare:
+    if: inputs.mode == 'batch04-lab'
+    needs: batch04-lab
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: batch04-evidence
+          path: batch04-evidence/
+      - uses: actions/download-artifact@v4
+        with:
+          name: batch03-evidence
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48330427432
+          github-token: ${{ github.token }}
+          path: batch03-evidence/
+      - name: Compare actual module, config and ABI evidence
+        run: |
+          set -euo pipefail
+          mkdir -p batch04-report
+          python3 scripts/check-batch04-118.py batch03-evidence batch04-evidence | tee batch04-report/comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: batch04-comparison
+          path: batch04-report/
+          retention-days: 14
+
+
+  config-preflight:
+    needs: preflight-static
+    if: inputs.mode == 'preflight'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      CHARON_MODE: fast
+      CHARON_PREFLIGHT_ONLY: '1'
+      CHARON_TARGETED_PREFLIGHT: ${{ inputs.targeted_preflight && '1' || '0' }}
+      CHARON_BATCH: ${{ inputs.preflight_batch }}
+      OEM118_PROFILE: ${{ inputs.profile }}
+      CHARON_CLANG_MAJOR: '18'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+      - name: Verify pinned source and round-trip Kconfig
+        run: bash scripts/build-fast-118.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: config-preflight-evidence
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn

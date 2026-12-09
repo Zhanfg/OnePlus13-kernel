@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "Zhanfg/Charon",
+    "ref": "fix/batch04-canonical-config",
+    "commit": "8b83b03675135cb89d1011b8468c29b17d5f41ff",
+    "tree": "2b6ef59fd5dc9f6e30ee05bf278ade7e2f31a7d7",
+    "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
+    "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
+    "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
+    "state": "cumulative_candidate_not_device_validated",
+    "critical_blobs": {
+      "Makefile": "83447398a568af4872642e5480ab1264ae3b0cc5",
+      "arch/arm64/configs/gki_defconfig": "18f3e9424688315456a7a2c2cc2e29ef2c5ba9cc",
+      "COPYING": "a635a38ef9405fdfcfe97f3a435393c1e9cae971"
+    },
+    "candidate_batch": 4,
+    "original_import": "2a4726b11594dd57d0779d2685fad5c81e5ed553"
+  },
+  "toolchain": {
+    "release": "LLVM-Clang18-r510928",
+    "base_url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928",
+    "assets": {
+      "clang-r510928.zip": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164",
+      "build-tools.zip": "9a1a48cdbaababdfbbec9bee06198c60eb12369188b0f24428fb790c488d00ec"
+    }
+  },
+  "upstream_commits": [
+    {
+      "sha": "41a9c9bba2a0ccfcebc23f9bd0bbae6ad0c2ce91",
+      "subject": "Complete linked files"
+    },
+    {
+      "sha": "3384f6ff1ed0347626d26ac53fd19a0939a79a7b",
+      "subject": "Add lz4armv8 support files"
+    },
+    {
+      "sha": "a90ff4ec37f7be73a6c28996406d295334c64851",
+      "subject": "Add Fengchi scx support"
+    },
+    {
+      "sha": "cc17b3439fe75ed3d4930fe8bd5e8286cd7d2a09",
+      "subject": "Modify core allocation to adapt to Snapdragon 8 Elite"
+    },
+    {
+      "sha": "237d384b460a668afe6419b1afc7464590094dc0",
+      "subject": "Add Adaptive Deadline I/O Scheduler"
+    },
+    {
+      "sha": "14c1d5d8c05aa2dc63dfa87845d966008e322c12",
+      "subject": "Fix ADIOS to compatible with 6.6 Android kernel"
+    },
+    {
+      "sha": "943c9da8a663e64130c78328bc44f84aeed4adc3",
+      "subject": "Add Re-Kernel & Re-Kernel netlink support"
+    },
+    {
+      "sha": "f6654bc065df011e94f5d2ccf84cfad143dadaa4",
+      "subject": "Add TCP Brutal congestion control algorithm"
+    },
+    {
+      "sha": "cb9634835f22eb9b9d95057ec399eb1556c37675",
+      "subject": "Fix sched core"
+    },
+    {
+      "sha": "4adecf773de4580140b120843859bac06fb78bbd",
+      "subject": "drm/atomic: validate clones only for explicit encoder masks"
+    },
+    {
+      "sha": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
+      "subject": "Delete .gitignore"
+    }
+  ],
+  "compiler_candidates": {
+    "18": {
+      "release": "LLVM-Clang18-r510928",
+      "asset": "clang-r510928.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928/clang-r510928.zip",
+      "sha256": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
+    },
+    "19": {
+      "release": "LLVM-Clang19-r536225",
+      "asset": "clang-r536225.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang19-r536225/clang-r536225.zip",
+      "sha256": "574ef505fa9222c24bb75a9c6592fd62ca546bd86267f73b5533ec38a239f0ea"
+    },
+    "20": {
+      "release": "LLVM-Clang20-r547379",
+      "asset": "clang-r547379.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang20-r547379/clang-r547379.zip",
+      "sha256": "3feb901c74b6e9326dcf9d8d09dd858b075f659d269cfe93acb1a0bf731d6954"
+    }
+  }
+}

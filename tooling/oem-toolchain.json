@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "state": "manifest_pinned_not_binary_validated",
+  "projects": [
+    {
+      "path": "kernel_platform/prebuilts/kernel-build-tools",
+      "url": "https://git.codelinaro.org/clo/la/kernel/prebuilts/build-tools",
+      "commit": "434f141b6d22a773a163fa9c707b19b4d254d989",
+      "branch": "refs/heads/ks-kernel.lnx.4.0.r1-rel"
+    },
+    {
+      "path": "kernel_platform/prebuilts/build-tools",
+      "url": "https://git.codelinaro.org/clo/la/kernel_platform/prebuilts/build-tools",
+      "commit": "d399f06c8cee351df2b93bac1e767f673d776c16",
+      "branch": "refs/heads/ks-kernel.lnx.4.0.r1-rel"
+    },
+    {
+      "path": "kernel_platform/prebuilts/clang/host/linux-x86",
+      "url": "https://git.codelinaro.org/clo/la/kernelplatform/prebuilts-master/clang/host/linux-x86",
+      "commit": "b099698c583b8361ca771f3cc8d6af6f729f39b3",
+      "branch": "refs/heads/ks-kernel.lnx.4.0.r1-rel"
+    }
+  ]
+}

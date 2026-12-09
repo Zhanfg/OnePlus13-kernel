@@ -7,6 +7,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 SHA256_LINE = re.compile(r"([0-9a-f]{64})  (.+)")
 REQUIRED = ("resolved.xml", "final.config", "vmlinux.symvers")
@@ -219,14 +220,136 @@ def compare_oem(left, right):
     }, int(not all(comparisons.values()))
 
 
+MEMORY_STOCK_DEFCONFIG = "9d7fc2a7515e8849bce3fb0e66cae98c2a2d6397"
+MEMORY_CONFIG_DELTA = {
+    b"CONFIG_ZRAM_DEF_COMP_LZORLE": (b"y", b"n"),
+    b"CONFIG_ZRAM_DEF_COMP_LZ4": (b"n", b"y"),
+    b"CONFIG_ZRAM_DEF_COMP": (b'"lzo-rle"', b'"lz4"'),
+}
+
+
+def resolved_projects(raw):
+    root = ET.fromstring(raw)
+    if root.tag != "manifest":
+        raise ValueError("expected resolved Repo manifest")
+    defaults = root.findall("default")
+    if len(defaults) != 1:
+        raise ValueError("expected one Repo default")
+    remotes = {}
+    for node in root.findall("remote"):
+        attrs = dict(node.attrib)
+        name = attrs.pop("name", None)
+        if not name or not attrs.get("fetch") or name in remotes:
+            raise ValueError("invalid or duplicate Repo remote")
+        remotes[name] = attrs
+    projects = {}
+    default = dict(defaults[0].attrib)
+    for node in root.findall("project"):
+        attrs = dict(node.attrib)
+        path = attrs.pop("path", attrs.get("name"))
+        if path == "./":
+            path = "."
+        remote = attrs.pop("remote", default.get("remote"))
+        if (not path or not attrs.get("name") or not re.fullmatch(r"[0-9a-f]{40}", attrs.get("revision", ""))
+                or remote not in remotes or path in projects):
+            raise ValueError("invalid or duplicate pinned Repo project")
+        links = [(child.tag, dict(child.attrib)) for child in node]
+        if any(tag not in ("copyfile", "linkfile") for tag, _ in links):
+            raise ValueError("unexpected nested Repo project element")
+        projects[path] = (attrs, remotes[remote], links)
+    if len(projects) != 35:
+        raise ValueError("expected the original 35 OEM projects")
+    if any(node.tag not in ("default", "remote", "project") for node in root):
+        raise ValueError("unexpected resolved manifest element")
+    # An unused remote entry does not change any of the resolved projects.
+    return default, projects
+
+
+def memory_config(raw):
+    result = {}
+    for line in raw.splitlines():
+        if line.startswith(b"CONFIG_") and b"=" in line:
+            key, value = line.split(b"=", 1)
+        elif line.startswith(b"# CONFIG_") and line.endswith(b" is not set"):
+            key, value = line.split()[1], b"n"
+        else:
+            continue
+        if key in result:
+            raise ValueError(f"duplicate config key: {key.decode()}")
+        result[key] = value
+    return result
+
+
+def compare_oem_memory(baseline, candidate):
+    left = load_oem(baseline)
+    if left["profile"] != "official-control" or field(candidate, "profile.txt") != "memory-lz4":
+        raise ValueError("expected official-control then memory-lz4")
+    control = field(candidate, "control.sha")
+    if not re.fullmatch(r"[0-9a-f]{40}", control):
+        raise ValueError("invalid memory build control SHA")
+    if resolved_projects(read(baseline, "resolved.xml")) != resolved_projects(read(candidate, "resolved.xml")):
+        raise ValueError("memory build does not resolve to the official paired project set")
+    original = read(candidate, "oem.gki_defconfig", max_bytes=1024 * 1024)
+    blob = hashlib.sha1(f"blob {len(original)}\0".encode() + original).hexdigest()
+    if blob != MEMORY_STOCK_DEFCONFIG:
+        raise ValueError("unexpected original OEM defconfig blob")
+    lines = read(candidate, "memory-config.diff", max_bytes=16 * 1024).splitlines()
+    diff_headers = [line for line in lines if line.startswith((b"diff --git ", b"--- ", b"+++ "))]
+    cfgpath = b"arch/arm64/configs/gki_defconfig"
+    if diff_headers != [b"diff --git a/" + cfgpath + b" b/" + cfgpath,
+                        b"--- a/" + cfgpath, b"+++ b/" + cfgpath]:
+        raise ValueError("memory patch path changed")
+    delta_lines = [line for line in lines if line.startswith((b"+", b"-")) and line not in diff_headers]
+    if delta_lines != [b"+CONFIG_ZRAM_DEF_COMP_LZ4=y"]:
+        raise ValueError("unexpected memory source diff")
+    image = SHA256_LINE.fullmatch(field(candidate, "Image.sha256"))
+    if not image or not image[2].endswith(OEM_IMAGE):
+        raise ValueError("memory Image evidence is not from the 4K OEM dist")
+    arch = b"CONFIG_ARM64_4K_PAGES"
+    old = memory_config(left["config"])
+    new = memory_config(read(candidate, "final.config", max_bytes=1024 * 1024))
+    if new.get(arch) != b"y":
+        raise ValueError("memory Image does not report 4K pages")
+    changes = {key: (old.get(key), new.get(key)) for key in sorted(old.keys() | new.keys())
+               if old.get(key) != new.get(key)}
+    exports = read(candidate, "Module.symvers")
+    modules_load = read(candidate, "modules.load", max_bytes=1024 * 1024)
+    comparisons = {
+        "resolved_35_projects": True,
+        "only_expected_memory_config_delta": changes == MEMORY_CONFIG_DELTA,
+        "module_symvers_bytes": left["exports"] == exports,
+        "modules_load_bytes": left["modules_load"] == modules_load,
+    }
+    return {
+        "mode": "official-memory-118",
+        "scope": "Pinned OEM 4K build text evidence only; not 16K configuration, Image bytes, "
+                 "runtime, target KMI, or release acceptance.",
+        "artifact_zip_digests_verified": False,
+        "control_sha": [left["control"], control],
+        "reported_image_sha256": [left["reported_image_sha256"], image[1]],
+        "export_rows": [len(data.splitlines()) for data in (left["exports"], exports)],
+        "export_table_sha256": [hashlib.sha256(data).hexdigest() for data in (left["exports"], exports)],
+        "config_delta": {key.decode(): [v.decode() if v is not None else None for v in values]
+                         for key, values in changes.items()},
+        "comparisons": {name: "match" if ok else "different" for name, ok in comparisons.items()},
+    }, int(not all(comparisons.values()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("left", type=Path)
     parser.add_argument("right", type=Path)
-    parser.add_argument("--official-transplants", action="store_true",
-                        help="compare verified local OEM evidence, not isolated common builds")
+    lane = parser.add_mutually_exclusive_group()
+    lane.add_argument("--official-transplants", action="store_true",
+                      help="compare verified local OEM transplant evidence")
+    lane.add_argument("--official-memory-118", action="store_true",
+                      help="compare stock vs memory-lz4 paired OEM 4K evidence")
     args = parser.parse_args()
     try:
+        if args.official_memory_118:
+            report, status = compare_oem_memory(args.left, args.right)
+            print(json.dumps(report, indent=2))
+            return status
         if args.official_transplants:
             report, status = compare_oem(load_oem(args.left), load_oem(args.right))
             print(json.dumps(report, indent=2))
@@ -234,7 +357,7 @@ def main():
         left, right = load(args.left), load(args.right)
         rows = compare(left, right)
         sections = compare_elf_reports(left["elf_sections"], right["elf_sections"])
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, ET.ParseError) as exc:
         print(f"Invalid evidence: {exc}", file=sys.stderr)
         return 2
     report = {

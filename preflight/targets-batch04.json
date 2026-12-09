@@ -1,0 +1,69 @@
+{
+  "targets": [
+    {
+      "object": "net/ipv4/tcp_brutal.o",
+      "config": "CONFIG_TCP_CONG_BRUTAL",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "net/netfilter/ipset/ip_set_core.o",
+      "config": "CONFIG_IP_SET",
+      "required": true,
+      "required_definitions": [
+        "ip_set_type_register",
+        "ip_set_type_unregister",
+        "ip_set_alloc",
+        "ip_set_free"
+      ]
+    },
+    {
+      "object": "net/netfilter/ipset/ip_set_hash_ip.o",
+      "config": "CONFIG_IP_SET_HASH_IP",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "net/netfilter/ipset/ip_set_hash_net.o",
+      "config": "CONFIG_IP_SET_HASH_NET",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "net/netfilter/xt_set.o",
+      "config": "CONFIG_NETFILTER_XT_SET",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "net/ipv6/netfilter/ip6table_nat.o",
+      "config": "CONFIG_IP6_NF_NAT",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "net/sched/sch_fq_pie.o",
+      "config": "CONFIG_NET_SCH_FQ_PIE",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "fs/ntfs3/super.o",
+      "config": "CONFIG_NTFS3_FS",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "fs/ntfs3/lib/lzx_decompress.o",
+      "config": "CONFIG_NTFS3_LZX_XPRESS",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "fs/ntfs3/lib/xpress_decompress.o",
+      "config": "CONFIG_NTFS3_LZX_XPRESS",
+      "required": true,
+      "required_definitions": []
+    }
+  ]
+}

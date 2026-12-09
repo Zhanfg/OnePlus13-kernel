@@ -1,0 +1,50 @@
+{
+  "targets": [
+    {
+      "object": "fs/namespace.o",
+      "config": "CONFIG_NAMESPACES",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "net/ipv4/tcp_cubic.o",
+      "config": "CONFIG_TCP_CONG_CUBIC",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "mm/zsmalloc.o",
+      "config": "CONFIG_ZSMALLOC",
+      "required": true,
+      "required_definitions": []
+    },
+    {
+      "object": "drivers/input/joystick/xpad.o",
+      "config": "CONFIG_JOYSTICK_XPAD",
+      "required": false,
+      "required_definitions": []
+    },
+    {
+      "object": "net/sched/sch_cake.o",
+      "config": "CONFIG_NET_SCH_CAKE",
+      "required": false,
+      "required_definitions": []
+    },
+    {
+      "object": "net/sched/sch_pie.o",
+      "config": "CONFIG_NET_SCH_PIE",
+      "required": false,
+      "required_definitions": [
+        "pie_drop_early",
+        "pie_process_dequeue",
+        "pie_calculate_probability"
+      ]
+    },
+    {
+      "object": "net/sched/sch_fq_pie.o",
+      "config": "CONFIG_NET_SCH_FQ_PIE",
+      "required": false,
+      "required_definitions": []
+    }
+  ]
+}

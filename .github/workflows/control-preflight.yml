@@ -13,3 +13,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s tests
+      - name: Check isolated queue fixture syntax
+        run: |
+          gcc -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
+          gcc -DBUILTIN_QDISCS -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
+          gcc -DPIE_QDISC -fsyntax-only -Wall -Wextra -Werror tests/cake-qdisc-smoke-118.c
+      - name: Check isolated F2FS fixture syntax
+        run: |
+          gcc -fsyntax-only -Wall -Wextra -Werror tests/f2fs-compression-smoke-118.c
+          python3 -m py_compile scripts/run-f2fs-compression-118.py
+      - name: Check isolated TMPFS fixture syntax
+        run: |
+          gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/tmpfs-acl-smoke-118.c
+          gcc -DACL_CANDIDATE -O2 -fsyntax-only -Wall -Wextra -Werror tests/tmpfs-acl-smoke-118.c
+          python3 -m py_compile scripts/run-tmpfs-acl-118.py
+      - name: Check isolated OverlayFS fixture syntax
+        run: |
+          gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/overlayfs-smoke-118.c
+          python3 -m py_compile scripts/run-overlayfs-118.py
+      - name: Check isolated mount namespace fixture syntax
+        run: |
+          gcc -O2 -fsyntax-only -Wall -Wextra -Werror tests/mount-namespace-smoke-118.c
+          python3 -m py_compile scripts/run-mount-namespace-118.py
