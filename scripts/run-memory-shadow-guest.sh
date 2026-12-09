@@ -85,6 +85,8 @@ if log.count("CHARON_ENCRYPTED_WRITEBACK_PASS blocks=1 reads=1 writes=1") != 1:
     raise SystemExit("missing encrypted native writeback evidence")
 if "CHARON_ENCRYPTED_WRITEBACK_FAIL" in log:
     raise SystemExit("guest reported encrypted writeback failure")
+if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_reference_test\s*$", log, re.M):
+    raise SystemExit("missing KUnit backing-reference outcome")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
