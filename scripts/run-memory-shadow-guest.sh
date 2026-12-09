@@ -72,6 +72,9 @@ if not re.search(r"^CHARON_RECOMP_CONCURRENT_PASS read_ops=[1-9][0-9]* write_ops
 m = re.search(r"^CHARON_RECOMP_INTERRUPT_PASS before=([0-9]+) partial=([0-9]+) final=([0-9]+)\s*$", log, re.M)
 if not m or not int(m[1]) > int(m[2]) > int(m[3]) > 0:
     raise SystemExit("missing verified partial and resumed recompression")
+m = re.search(r"^CHARON_RECOMP_AGE_PASS before=([0-9]+) fresh=([0-9]+) old=([0-9]+) final=([0-9]+)\s*$", log, re.M)
+if not m or not int(m[1]) == int(m[2]) > int(m[3]) > int(m[4]) > 0:
+    raise SystemExit("missing fresh refusal and aged window evidence")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
