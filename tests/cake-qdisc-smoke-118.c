@@ -24,10 +24,18 @@ struct queue_stats {
     unsigned packets;
 };
 
-#ifdef BUILTIN_QDISCS
+#if defined(BUILTIN_QDISCS)
 #define FAILURE "CHARON_QDISC_FAIL"
+#elif defined(PIE_QDISC)
+#define QDISC_KIND "pie"
+#define MODULE_NAME "sch_pie"
+#define PREFIX "CHARON_PIE"
+#define FAILURE PREFIX "_FAIL"
 #else
-#define FAILURE "CHARON_CAKE_FAIL"
+#define QDISC_KIND "cake"
+#define MODULE_NAME "sch_cake"
+#define PREFIX "CHARON_CAKE"
+#define FAILURE PREFIX "_FAIL"
 #endif
 
 #define HANDLE 0xcafe0000U
@@ -141,7 +149,7 @@ static void exercise_queue(int ctl, int ifindex, int tx, int rx,
 #ifdef BUILTIN_QDISCS
     printf("CHARON_QDISC_PASS %s packets=16 bytes=1536 restored=1\n", name);
 #else
-    puts("CHARON_CAKE_TRAFFIC_PASS packets=16 bytes=1536");
+    puts(PREFIX "_TRAFFIC_PASS packets=16 bytes=1536");
 #endif
 }
 
@@ -150,11 +158,11 @@ int main(void)
     if (getpid() != 1) return 2;
     CHECK(sysconf(_SC_PAGESIZE) == 4096);
 #ifndef BUILTIN_QDISCS
-    int module = open("/sch_cake.ko", O_RDONLY | O_CLOEXEC);
+    int module = open("/" MODULE_NAME ".ko", O_RDONLY | O_CLOEXEC);
     CHECK(module >= 0);
     CHECK(syscall(SYS_finit_module, module, "", 0) == 0);
     CHECK(close(module) == 0);
-    puts("CHARON_CAKE_MODULE_LOADED");
+    puts(PREFIX "_MODULE_LOADED");
 #endif
     int ctl = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
     int tx = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
@@ -174,9 +182,9 @@ int main(void)
     exercise_queue(ctl, ifindex, tx, rx, &peer, "fq");
     exercise_queue(ctl, ifindex, tx, rx, &peer, "fq_codel");
 #else
-    exercise_queue(ctl, ifindex, tx, rx, &peer, "cake");
-    CHECK(syscall(SYS_delete_module, "sch_cake", O_NONBLOCK) == 0);
-    puts("CHARON_CAKE_DETACHED_AND_UNLOADED");
+    exercise_queue(ctl, ifindex, tx, rx, &peer, QDISC_KIND);
+    CHECK(syscall(SYS_delete_module, MODULE_NAME, O_NONBLOCK) == 0);
+    puts(PREFIX "_DETACHED_AND_UNLOADED");
 #endif
     fflush(NULL);
     CHECK(reboot(RB_POWER_OFF) == 0);
