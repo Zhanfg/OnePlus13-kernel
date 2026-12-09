@@ -91,6 +91,8 @@ if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_frame_test\s*$", log, re.M):
     raise SystemExit("missing KUnit frame integrity test")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
     raise SystemExit("missing encrypted compressed writeback evidence")
+if log.count("CHARON_MIXED_WRITEBACK_PASS framed=1 raw=1 reads=3 writes=2") != 1:
+    raise SystemExit("missing mixed raw and compressed writeback evidence")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
