@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "Zhanfg/Charon",
+    "ref": "research/memory-sakura-118",
+    "commit": "81cf4c6ffdc0267940cc2e02202c152800ddd7f0",
+    "tree": "5a098f3cb4868fd25698fc5fd68dd2caacc76429",
+    "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
+    "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
+    "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
+    "state": "experimental_memory_targeted_only",
+    "critical_blobs": {
+      "Makefile": "83447398a568af4872642e5480ab1264ae3b0cc5",
+      "COPYING": "a635a38ef9405fdfcfe97f3a435393c1e9cae971",
+      "arch/arm64/configs/gki_defconfig": "021d51482965c5e61e4f8e110bffe58729a818d7",
+      "drivers/block/zram/Kconfig": "25a87c8cb8bbc5c0b254841a65be1120e8dcb885",
+      "drivers/block/zram/Makefile": "338636f20c9a89aea85efd566393ec0f2cf44139",
+      "drivers/block/zram/zcomp.c": "942fc6f3d5dc80c6f8c3e62c6ddea5b1c413b040",
+      "drivers/block/zram/zram_drv.c": "7b2fc33d341e55c1780a738bae56fa3d4b691797",
+      "crypto/Kconfig": "1864aab91a7000ce54d4759f8e1ebd5bec6afd4d",
+      "crypto/Makefile": "7829045340540e99c28b559e5034e40781b07f00",
+      "crypto/lz4kd.c": "4e4d385384a7148bd8f25d6ddb290e887974c695",
+      "crypto/zstd-page.c": "e15723acebadd91ca331b4a2d66f1d591834c5ca",
+      "lib/lz4kd/lz4kd_encode.c": "37ca9243ef042bd4d9566cb2d9bf29129fb1ff81",
+      "lib/lz4kd/lz4kd_decode.c": "e3829eaa604982418659021710d6876b70148a30",
+      "drivers/block/zram/charon_sddc_delta.c": "b5ff4d934651551ca9fb1c2c017d099a39d913f4",
+      "drivers/block/zram/charon_sddc_delta.h": "9628ead478f64a81e09aeba9312646473aa3a048",
+      "drivers/block/zram/charon_sddc_lz4kd.c": "64bf7df1ab03ecd357f5cd3cebc126a6adc3c3e4",
+      "drivers/block/zram/charon_sddc_lz4kd.h": "f7f0a7293a16346217565cbacf011b40ca70b4d5",
+      "drivers/block/zram/charon_sddc_observer.c": "6e7de8bb21115353812d37e4edbbb8602f52ff58",
+      "drivers/block/zram/charon_sddc_observer.h": "c46bbd8532e6b940552e6b62f8a2c02de70e6d94",
+      "drivers/block/zram/charon_sddc_pool.c": "91c7b1b324f7d9f258a9357009b715a07a36113d",
+      "drivers/block/zram/charon_sddc_pool.h": "250ff73e6e56d59a62aecda822ed6b96c441159a",
+      "drivers/block/zram/charon_sddc_pool_test.c": "be62d6990115b64be83d5b3e6fa290f20df89374",
+      "drivers/block/zram/charon_sddc_record.c": "00d66044e17f13bce1dfa6da7cb462267eb4f192",
+      "drivers/block/zram/charon_sddc_record.h": "512a14face72a8b937f31ab89f91205ce0def120",
+      "drivers/block/zram/charon_sddc_record_test.c": "6a06bdcb9d45b2000cfefdfc94325660bab9d85c",
+      "drivers/block/zram/charon_sddc_signature.c": "82d4280334dfcf4aac433dcb54eeaa22e1c1b3bc",
+      "drivers/block/zram/charon_sddc_signature.h": "bcb84191d9ccc56b875dd1d56d522034215806ff"
+    },
+    "original_import": "2a4726b11594dd57d0779d2685fad5c81e5ed553"
+  },
+  "toolchain": {
+    "release": "LLVM-Clang18-r510928",
+    "base_url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928",
+    "assets": {
+      "clang-r510928.zip": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164",
+      "build-tools.zip": "9a1a48cdbaababdfbbec9bee06198c60eb12369188b0f24428fb790c488d00ec"
+    }
+  },
+  "upstream_commits": [
+    {
+      "sha": "41a9c9bba2a0ccfcebc23f9bd0bbae6ad0c2ce91",
+      "subject": "Complete linked files"
+    },
+    {
+      "sha": "3384f6ff1ed0347626d26ac53fd19a0939a79a7b",
+      "subject": "Add lz4armv8 support files"
+    },
+    {
+      "sha": "a90ff4ec37f7be73a6c28996406d295334c64851",
+      "subject": "Add Fengchi scx support"
+    },
+    {
+      "sha": "cc17b3439fe75ed3d4930fe8bd5e8286cd7d2a09",
+      "subject": "Modify core allocation to adapt to Snapdragon 8 Elite"
+    },
+    {
+      "sha": "237d384b460a668afe6419b1afc7464590094dc0",
+      "subject": "Add Adaptive Deadline I/O Scheduler"
+    },
+    {
+      "sha": "14c1d5d8c05aa2dc63dfa87845d966008e322c12",
+      "subject": "Fix ADIOS to compatible with 6.6 Android kernel"
+    },
+    {
+      "sha": "943c9da8a663e64130c78328bc44f84aeed4adc3",
+      "subject": "Add Re-Kernel & Re-Kernel netlink support"
+    },
+    {
+      "sha": "f6654bc065df011e94f5d2ccf84cfad143dadaa4",
+      "subject": "Add TCP Brutal congestion control algorithm"
+    },
+    {
+      "sha": "cb9634835f22eb9b9d95057ec399eb1556c37675",
+      "subject": "Fix sched core"
+    },
+    {
+      "sha": "4adecf773de4580140b120843859bac06fb78bbd",
+      "subject": "drm/atomic: validate clones only for explicit encoder masks"
+    },
+    {
+      "sha": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
+      "subject": "Delete .gitignore"
+    }
+  ],
+  "compiler_candidates": {
+    "18": {
+      "release": "LLVM-Clang18-r510928",
+      "asset": "clang-r510928.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928/clang-r510928.zip",
+      "sha256": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
+    },
+    "19": {
+      "release": "LLVM-Clang19-r536225",
+      "asset": "clang-r536225.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang19-r536225/clang-r536225.zip",
+      "sha256": "574ef505fa9222c24bb75a9c6592fd62ca546bd86267f73b5533ec38a239f0ea"
+    },
+    "20": {
+      "release": "LLVM-Clang20-r547379",
+      "asset": "clang-r547379.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang20-r547379/clang-r547379.zip",
+      "sha256": "3feb901c74b6e9326dcf9d8d09dd858b075f659d269cfe93acb1a0bf731d6954"
+    }
+  }
+}

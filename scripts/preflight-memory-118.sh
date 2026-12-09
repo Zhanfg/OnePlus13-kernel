@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+e="$root/evidence"; w="$root/fast-work"
+mkdir -p "$e" "$w"
+export CHARON_BATCH=memory CHARON_CLANG_MAJOR=18
+bash "$root/scripts/prepare-fast-118.sh" "$w" "$e"
+cd "$w/common"
+bindir="$(cat "$w/compiler-bindir")"
+export PATH="$bindir:$w/build-tools/bin:$w/build-tools/path/linux-x86:$PATH"
+test "$(command -v clang)" = "$bindir/clang"
+clang --version | tee "$e/clang.txt"
+grep -Eq 'clang version 18[.]' "$e/clang.txt"
+km() { make ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- CC=clang LD=ld.lld HOSTLD=ld.lld O=out "$@"; }
+cp arch/arm64/configs/gki_defconfig "$e/source.defconfig"
+km gki_defconfig 2>&1 | tee "$e/config.log"
+km savedefconfig
+cp out/defconfig "$e/source-canonical.defconfig"
+python3 - "$root" "$e" <<'PYCONF'
+import sys,json
+from pathlib import Path
+sys.path.insert(0,sys.argv[1]+"/preflight")
+from runner import read_config,diff
+p=Path(sys.argv[2])
+d=diff(read_config(p/"source.defconfig"),read_config(p/"source-canonical.defconfig"))
+(p/"source-canonical-delta.json").write_text(json.dumps(d,indent=2)+"\n")
+if d: raise SystemExit("source configuration semantics changed; inspect evidence")
+PYCONF
+scripts/config --file out/.config -e ZRAM -e KUNIT -e CRYPTO_LZ4KD -e CRYPTO_ZSTD_PAGE -e ZRAM_CHARON_SDDC_EXPERIMENTAL -e ZRAM_CHARON_SDDC_KUNIT_TEST
+km olddefconfig 2>&1 | tee "$e/overlay.log"
+for name in ZRAM KUNIT CRYPTO_LZ4KD CRYPTO_ZSTD_PAGE ZRAM_CHARON_SDDC_EXPERIMENTAL ZRAM_CHARON_SDDC_KUNIT_TEST ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4; do
+ grep -qx "CONFIG_$name=y" out/.config
+done
+cp out/.config "$e/final.config"
+km savedefconfig
+cp out/defconfig "$e/canonical.defconfig"
+cp out/defconfig "$e/roundtrip.config"
+km KCONFIG_CONFIG="$e/roundtrip.config" olddefconfig
+cmp "$e/final.config" out/.config
+python3 "$root/preflight/runner.py" --report "$e/config.json" config --final "$e/final.config" --roundtrip "$e/roundtrip.config"
+set -- crypto/lz4kd.o crypto/zstd-page.o lib/lz4kd/lz4kd_encode.o lib/lz4kd/lz4kd_decode.o drivers/block/zram/zcomp.o drivers/block/zram/zram_drv.o drivers/block/zram/charon_sddc_delta.o drivers/block/zram/charon_sddc_lz4kd.o drivers/block/zram/charon_sddc_pool.o drivers/block/zram/charon_sddc_observer.o drivers/block/zram/charon_sddc_signature.o drivers/block/zram/charon_sddc_record.o drivers/block/zram/charon_sddc_pool_test.o drivers/block/zram/charon_sddc_record_test.o
+km -j2 "$@" 2>&1 | tee "$e/targeted-build.log"
+for target in "$@"; do test -s "out/$target"; sha256sum "out/$target"; done > "$e/object-sha256.txt"
+printf '%s\n' 'Targeted objects only; no full link, CRC acceptance, KUnit execution or flashable artifact.' > "$e/limitations.txt"
