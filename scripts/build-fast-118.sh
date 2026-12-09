@@ -82,7 +82,11 @@ python3 "$root/preflight/runner.py" --report "$e/preflight-config.json" config -
 if [[ "${CHARON_TARGETED_PREFLIGHT:-0}" == 1 ]]; then
  endstage
  stage preflight-targeted
- python3 "$root/preflight/impact.py" --source "$w/common" --out "$w/common/out" --config "$e/final.config" --plan "$root/preflight/targets.json" --report "$e/preflight-targeted.json" -- make "${args[@]}"
+ plan="$root/preflight/targets.json"
+ if [[ "${CHARON_BATCH:-stock}" == batch04 ]]; then
+  plan="$root/preflight/targets-batch04.json"
+ fi
+ python3 "$root/preflight/impact.py" --source "$w/common" --out "$w/common/out" --config "$e/final.config" --plan "$plan" --report "$e/preflight-targeted.json" -- make "${args[@]}"
 fi
 if [[ "${CHARON_PREFLIGHT_ONLY:-0}" == 1 ]]; then
  endstage

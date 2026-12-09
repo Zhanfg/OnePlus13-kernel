@@ -2,16 +2,16 @@
   "schema_version": 1,
   "source": {
     "repository": "Zhanfg/Charon",
-    "ref": "integration/oem-6.6.118",
-    "commit": "ba8c3ca3b6f362bbd3ecad4e8c6ca337da5ebd32",
-    "tree": "a17d3434f13ac334cec68700c42a0f1d9157a54a",
+    "ref": "fix/batch04-canonical-config",
+    "commit": "8b83b03675135cb89d1011b8468c29b17d5f41ff",
+    "tree": "2b6ef59fd5dc9f6e30ee05bf278ade7e2f31a7d7",
     "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
     "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
     "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
     "state": "cumulative_candidate_not_device_validated",
     "critical_blobs": {
       "Makefile": "83447398a568af4872642e5480ab1264ae3b0cc5",
-      "arch/arm64/configs/gki_defconfig": "05d9fe5d736a1b577929139a806ba881806b2d02",
+      "arch/arm64/configs/gki_defconfig": "18f3e9424688315456a7a2c2cc2e29ef2c5ba9cc",
       "COPYING": "a635a38ef9405fdfcfe97f3a435393c1e9cae971"
     },
     "candidate_batch": 4,
