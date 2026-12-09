@@ -75,6 +75,12 @@ if not m or not int(m[1]) > int(m[2]) > int(m[3]) > 0:
 m = re.search(r"^CHARON_RECOMP_AGE_PASS before=([0-9]+) fresh=([0-9]+) old=([0-9]+) final=([0-9]+)\s*$", log, re.M)
 if not m or not int(m[1]) == int(m[2]) > int(m[3]) > int(m[4]) > 0:
     raise SystemExit("missing fresh refusal and aged window evidence")
+m = re.search(r"^CHARON_META_ACCOUNT_PASS table=([0-9]+) pool=([0-9]+) stamp=([0-9]+) slab=([0-9]+) queue_subset=([0-9]+) scratch=([0-9]+)\s*$", log, re.M)
+if not m:
+    raise SystemExit("missing metadata accounting evidence")
+table, pool, stamp, slab, queue, scratch = map(int, m.groups())
+if table != 4096 * 24 or stamp != 4096 * 8 or scratch != 4096 or not 0 < queue <= slab or not pool or pool % scratch:
+    raise SystemExit("inconsistent metadata backing evidence")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
