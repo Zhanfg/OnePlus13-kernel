@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 
 SECTIONS = {".text", ".init.text", ".rodata", ".data", ".BTF", "__ksymtab", "__ksymtab_gpl"}
@@ -65,22 +66,70 @@ def digest_sections(p):
         return results
 
 
+def parse_digest(content, *, first_token=False):
+    value = content.split(maxsplit=1)[0] if first_token and content.strip() else content.strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", value):
+        raise ValueError("missing or malformed SHA-256 evidence")
+    return value
+
+
+def validated_section_report(path):
+    values = json.loads(path.read_text())
+    if not isinstance(values, dict) or not REQUIRED <= set(values) <= SECTIONS:
+        raise ValueError("missing or unexpected ELF section evidence")
+    for name, rec in values.items():
+        if (not isinstance(rec, dict) or set(rec) != {"sha256", "size", "address"}
+            or not isinstance(rec["sha256"], str) or type(rec["size"]) is not int
+            or not 0 < rec["size"] < 2**64 or type(rec["address"]) is not int
+            or not 0 <= rec["address"] < 2**64):
+            raise ValueError("invalid ELF evidence for " + name)
+        parse_digest(rec["sha256"])
+    return values
+
+
 def compare(directory):
     groups = ("fresh-key-1", "fixed-key", "fresh-key-2")
-    sections = {n: json.loads((directory / f"{n}-sections.json").read_text()) for n in groups}
-    certs = {n: (directory / f"{n}-public-cert.sha256").read_text().strip() for n in groups}
-    images = {n: (directory / f"{n}-image.sha256").read_text().split()[0] for n in groups}
+    sections = {n: validated_section_report(directory / f"{n}-sections.json") for n in groups}
+    certs = {n: parse_digest((directory / f"{n}-public-cert.sha256").read_text()) for n in groups}
+    input_certs = {
+        n: parse_digest((directory / f"{n}-input-public-cert.sha256").read_text()) for n in groups
+    }
+    images = {
+        n: parse_digest((directory / f"{n}-image.sha256").read_text(), first_token=True)
+        for n in groups
+    }
+    configs = {}
+    exports = {}
+    export_counts = {}
+    for n in groups:
+        config = (directory / f"{n}-image.config").read_bytes()
+        flags = set(config.splitlines())
+        if not {b"CONFIG_MODULE_SIG=y", b"CONFIG_MODULE_SIG_ALL=y"} <= flags:
+            raise ValueError("kernel image module signing configuration did not hold")
+        configs[n] = hashlib.sha256(config).hexdigest()
+        symvers = (directory / f"{n}.symvers").read_bytes()
+        if not symvers.strip():
+            raise ValueError("missing symbol version evidence")
+        exports[n] = hashlib.sha256(symvers).hexdigest()
+        export_counts[n] = len(symvers.splitlines())
     a, fixed, fresh = groups
-    if not certs[a] == certs[fixed] or certs[a] == certs[fresh]:
+    if certs != input_certs or certs[a] != certs[fixed] or certs[a] == certs[fresh]:
         raise ValueError("signing certificate controls did not hold")
-    return {"images": images, "public_certificate_sha256": certs,
-            "same_key_image_identical": images[a] == images[fixed],
-            "fresh_key_image_identical": images[a] == images[fresh],
-            "section_comparisons": {
-                mode: {name: sections[a].get(name) == sections[trial].get(name)
-                       for name in sorted(sections[a].keys() | sections[trial].keys())}
-                for mode, trial in (("same_key", fixed), ("fresh_key", fresh))
-            }}
+    if len(set(configs.values())) != 1 or len(set(exports.values())) != 1:
+        raise ValueError("image configuration or symbol evidence differs across trials")
+    section_comparisons = {
+        mode: {name: sections[a].get(name) == sections[trial].get(name)
+               for name in sorted(sections[a].keys() | sections[trial].keys())}
+        for mode, trial in (("same_key", fixed), ("fresh_key", fresh))
+    }
+    return {
+        "images": images, "public_certificate_sha256": certs,
+        "image_config_sha256": configs[a], "symvers_sha256": exports[a],
+        "symvers_rows": export_counts[a],
+        "same_key_image_identical": images[a] == images[fixed],
+        "fresh_key_image_identical": images[a] == images[fresh],
+        "section_comparisons": section_comparisons,
+    }
 
 
 if __name__ == "__main__":
