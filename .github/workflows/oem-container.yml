@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -411,17 +411,29 @@ jobs:
           if-no-files-found: error
 
   pgo20-bolt:
-    if: inputs.mode == 'pgo20-lab'
+    if: ${{ !cancelled() && (inputs.mode == 'pgo20-bolt-only' || (inputs.mode == 'pgo20-lab' && needs.pgo20-optimize.result == 'success')) }}
     needs: pgo20-optimize
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
+        if: inputs.mode == 'pgo20-lab'
         with:
           name: pgo20-experimental-compiler
+          path: pgo20-input/
+      - uses: actions/download-artifact@v4
+        if: inputs.mode == 'pgo20-bolt-only'
+        with:
+          name: pgo20-experimental-compiler
+          repository: Zhanfg/OnePlus13-kernel
+          run-id: 48328721204
+          github-token: ${{ github.token }}
           path: pgo20-input/
       - name: Prepare isolated BOLT runner
         run: |
@@ -432,6 +444,8 @@ jobs:
           df -h > pgo-evidence/runner-disk.txt
           lscpu > pgo-evidence/runner-cpu.txt
       - name: Build BOLT, train and qualify optimized Clang 20
+        env:
+          CHARON_BATCH: stock
         run: bash scripts/build-pgo20-118.sh bolt
       - uses: actions/upload-artifact@v4
         if: always()

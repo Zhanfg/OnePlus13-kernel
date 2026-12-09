@@ -32,6 +32,11 @@ if [[ "$phase" != replay19 ]]; then
  test "$(git -C "$w/llvm-source" rev-parse HEAD^{tree})" = 2e329bf0c089fef905d01851e016f8f884b3e805
 fi
 jobs="$(nproc)"
+if [[ "$phase" == bolt ]]; then
+ # Keep the hosted runner responsive during potentially memory-heavy tool builds.
+ (( jobs <= 2 )) || jobs=2
+ printf 'BOLT lane parallelism: %s\n' "$jobs" | tee "$e/bolt-parallelism.txt"
+fi
 common=(-G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_COMPILER=$bootstrap/clang" "-DCMAKE_CXX_COMPILER=$bootstrap/clang++" -DLLVM_ENABLE_LLD=ON "-DLLVM_ENABLE_PROJECTS=clang;lld" "-DLLVM_TARGETS_TO_BUILD=ARM;AArch64;X86" -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 -DLLVM_BUILD_RUNTIME=OFF)
 export KBUILD_BUILD_USER=charon KBUILD_BUILD_HOST=ci KBUILD_BUILD_VERSION=1 KBUILD_BUILD_TIMESTAMP='Wed Aug 26 16:57:22 UTC 2026'
 # Keep all ancillary tools identical, without ccache. Use each candidate compiler and linker by absolute path.
@@ -89,6 +94,7 @@ if [[ "$phase" == replay19 ]]; then
  for trial in optimized-1 optimized-2 control-2; do cmp "$e/control-1.symvers" "$e/$trial.symvers"; done
 elif [[ "$phase" == bolt ]]; then
  stage=bolt-tools
+ printf 'BOLT stage: %s\n' "$stage"
  unpack20 "$w/pgo20"
  # BOLT executable/runtime built from the exact same LLVM revision, not a different system package.
  cmake -S "$w/llvm-source/llvm" -B "$w/bolt-tools" -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_COMPILER=$bootstrap/clang" "-DCMAKE_CXX_COMPILER=$bootstrap/clang++" -DLLVM_ENABLE_LLD=ON -DLLVM_ENABLE_PROJECTS=bolt -DLLVM_TARGETS_TO_BUILD=X86 -DBOLT_ENABLE_RUNTIME=ON -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 2>&1 | tee "$e/bolt-cmake.log"
@@ -98,6 +104,7 @@ elif [[ "$phase" == bolt ]]; then
  test -x "$bolt" && test -x "$merge" && test -s "$w/bolt-tools/lib/libbolt_rt_instr.a"
  "$bolt" --version | tee "$e/bolt-version.txt"
  stage=bolt-instrument
+ printf 'BOLT stage: %s\n' "$stage"
  cp -a "$w/pgo20" "$w/bolt-clang-train"
  cp -a "$w/pgo20" "$w/bolt-lld-train"
  cp -a "$w/pgo20" "$w/bolt-optimized"
@@ -113,6 +120,7 @@ elif [[ "$phase" == bolt ]]; then
   mv "$target.instrumented" "$target"
  done
  stage=bolt-clang-training
+ printf 'BOLT stage: %s\n' "$stage"
  # Limit per-process instrumentation profiles to representative real kernel TUs.
  cd "$w/common"
  cp "$w/original.config" arch/arm64/configs/gki_defconfig
@@ -124,9 +132,11 @@ elif [[ "$phase" == bolt ]]; then
  cd "$root"
  rm -rf "$trainout"
  stage=bolt-lld-training
+ printf 'BOLT stage: %s\n' "$stage"
  # Full real Image link using instrumented LLD; clang remains PGO-only.
  kernel bolt-link-training "$w/bolt-lld-train/bin" stock
  stage=bolt-merge-optimize
+ printf 'BOLT stage: %s\n' "$stage"
  for name in clang ld.lld; do
   mapfile -d '' -t profiles < <(find "$w/bolt-profiles" -type f -name "$name.fdata*" -size +0c -print0)
   test "${#profiles[@]}" -gt 0
@@ -141,6 +151,7 @@ elif [[ "$phase" == bolt ]]; then
  bash "$root/scripts/check-pgo-targets.sh" "$w/bolt-optimized/bin/clang" > "$e/bolt-targets.txt"
  "$w/bolt-optimized/bin/ld.lld" --version > "$e/bolt-lld-version.txt"
  stage=bolt-paired
+ printf 'BOLT stage: %s\n' "$stage"
  kernel control-1 "$w/pgo20/bin" memory-lz4
  kernel optimized-1 "$w/bolt-optimized/bin" memory-lz4
  kernel optimized-2 "$w/bolt-optimized/bin" memory-lz4
@@ -148,6 +159,7 @@ elif [[ "$phase" == bolt ]]; then
  python3 "$root/scripts/compare-pgo20-118.py" "$e" | tee "$e/comparison.json"
  for trial in optimized-1 optimized-2 control-2; do cmp "$e/control-1.symvers" "$e/$trial.symvers"; done
  stage=bolt-package
+ printf 'BOLT stage: %s\n' "$stage"
  mkdir -p "$root/pgo20-bolt-candidate"
  tar -I 'zstd -T2 -3' -cf "$root/pgo20-bolt-candidate/clang-lld-bolt.tar.zst" -C "$w/bolt-optimized" bin lib/clang
  cp "$w/llvm-source/LICENSE.TXT" "$root/pgo20-bolt-candidate/"
