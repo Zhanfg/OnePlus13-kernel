@@ -53,15 +53,31 @@ kernel() {
  local -a args=(ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- "CC=$bindir/clang" "LD=$bindir/ld.lld" "HOSTCC=$bindir/clang" "HOSTCXX=$bindir/clang++" "HOSTLD=$bindir/ld.lld" "O=$output")
  cd "$w/common"
  test ! -e "$output"
- if [[ "$phase" == reprobolt && "$label" == fixed-key ]]; then
-  mkdir -p "$output/certs"
-  install -m 600 "$repro_key_dir/signing_key.pem" "$output/certs/signing_key.pem"
- fi
  make "${args[@]}" gki_defconfig > "$e/$label-config.log" 2>&1
- cp "$output/.config" "$e/$label.config"
- python3 "$root/scripts/check-oem118-memory.py" "$e/$label.config" "$profile" > "$e/$label-config-validation.txt"
  make "${args[@]}" savedefconfig > "$e/$label-savedefconfig.log" 2>&1
  diff -u "$cfg" "$output/defconfig" > "$e/$label-savedefconfig.diff"
+ if [[ "$phase" == reprobolt ]]; then
+  # A supplied path skips Kbuild's default key generation, which may
+  # regenerate certs/signing_key.pem after a clean output-directory build.
+  local key="$repro_key_dir/active.pem"
+  if [[ "$label" != fixed-key ]]; then
+   (
+    umask 077
+    cd "$repro_key_dir"
+    openssl req -new -x509 -nodes -sha256 -days 1 -batch -newkey rsa:2048 \
+     -subj '/CN=Charon disposable build reproducibility control/' \
+     -keyout active.key -out active.crt 2>openssl.log
+    cat active.crt active.key > active.pem
+    rm -f active.key
+   )
+  fi
+  test -s "$key"
+  scripts/config --file "$output/.config" --set-str MODULE_SIG_KEY "$key"
+  make "${args[@]}" olddefconfig > "$e/$label-key-config.log" 2>&1
+  grep -Fxq "CONFIG_MODULE_SIG_KEY=\"$key\"" "$output/.config"
+ fi
+ cp "$output/.config" "$e/$label.config"
+ python3 "$root/scripts/check-oem118-memory.py" "$e/$label.config" "$profile" > "$e/$label-config-validation.txt"
  /usr/bin/time -v -o "$e/$label-time.txt" make "${args[@]}" -j"$jobs" Image 2>&1 | tee "$e/$label-build.log"
  test -s "$output/arch/arm64/boot/Image"
  sha256sum "$output/arch/arm64/boot/Image" > "$e/$label-image.sha256"
@@ -71,14 +87,13 @@ kernel() {
  bash scripts/extract-ikconfig "$output/arch/arm64/boot/Image" > "$e/$label-image.config"
  python3 "$root/scripts/check-oem118-memory.py" "$e/$label-image.config" "$profile" > "$e/$label-image-validation.txt"
  if [[ "$phase" == reprobolt ]]; then
-  grep -Fx 'CONFIG_MODULE_SIG_KEY="certs/signing_key.pem"' "$output/.config"
+  grep -Fxq "CONFIG_MODULE_SIG_KEY=\"$repro_key_dir/active.pem\"" "$e/$label-image.config"
   grep -qx 'CONFIG_MODULE_SIG=y' "$output/.config"
   grep -qx 'CONFIG_MODULE_SIG_ALL=y' "$output/.config"
   test -s "$output/certs/signing_key.x509"
   sha256sum "$output/certs/signing_key.x509" | cut -d ' ' -f1 > "$e/$label-public-cert.sha256"
-  if [[ "$label" == fresh-key-1 ]]; then
-   install -m 600 "$output/certs/signing_key.pem" "$repro_key_dir/signing_key.pem"
-  fi
+  openssl x509 -in "$repro_key_dir/active.crt" -outform DER | sha256sum | cut -d ' ' -f1 > "$e/$label-input-public-cert.sha256"
+  cmp "$e/$label-input-public-cert.sha256" "$e/$label-public-cert.sha256"
   python3 "$root/scripts/hash-bolt-kernel-sections.py" "$output/vmlinux" > "$e/$label-sections.json"
  fi
  if [[ "$phase" == replaybolt ]]; then
