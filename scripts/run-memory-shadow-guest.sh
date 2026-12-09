@@ -93,6 +93,8 @@ if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
     raise SystemExit("missing encrypted compressed writeback evidence")
 if log.count("CHARON_MIXED_WRITEBACK_PASS framed=1 raw=1 reads=3 writes=2") != 1:
     raise SystemExit("missing mixed raw and compressed writeback evidence")
+if log.count("CHARON_SECOND_CODEC_WRITEBACK_PASS priority=1 reads=4 writes=3") != 1:
+    raise SystemExit("missing verified second compression codec in writeback")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
