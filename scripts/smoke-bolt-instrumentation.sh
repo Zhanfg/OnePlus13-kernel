@@ -6,7 +6,8 @@ e="$root/bolt-instrument-evidence"
 mkdir -p "$e"
 w="$(mktemp -d)"
 stage=inputs
-trap 'rc=$?; printf "%s\t%s\n" "$stage" "$rc" > "$e/exit.tsv"; rm -rf -- "$w"; exit "$rc"' EXIT
+sampler=
+trap 'rc=$?; printf "%s\t%s\n" "$stage" "$rc" > "$e/exit.tsv"; if [[ -n "$sampler" ]]; then kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true; fi; rm -rf -- "$w"; exit "$rc"' EXIT
 export LC_ALL=C
 tools="$root/bolt-host-input"
 pgo="$root/pgo20-input"
@@ -24,6 +25,23 @@ merge="$w/tools/bin/merge-fdata"
 test -s "$w/tools/lib/libbolt_rt_instr.a"
 "$bolt" --version > "$e/llvm-bolt-version.txt"
 grep -Fx "BOLT revision $expected" "$e/llvm-bolt-version.txt"
+sample_resources() {
+    local ts key value fields
+    while :; do
+        ts="$(date -u +%FT%TZ)"
+        fields="$(awk '/^(MemAvailable|SwapFree):/ {printf "%s%sKiB ", $1, $2}' /proc/meminfo)"
+        for key in memory.current memory.max memory.events; do
+            if [[ -r "/sys/fs/cgroup/$key" ]]; then
+                value="$(tr '\n' ',' < "/sys/fs/cgroup/$key")"
+                fields+="$key=$value "
+            fi
+        done
+        printf 'BOLT_RESOURCES %s %s\n' "$ts" "$fields"
+        sleep 5
+    done
+}
+sample_resources > >(tee "$e/resources.log") &
+sampler=$!
 stage=relocations
 for name in clang ld.lld; do
     original="$(realpath "$w/pgo/bin/$name")"
@@ -38,7 +56,7 @@ for name in clang ld.lld; do
     mkdir "$w/$name"
     instrumented="$w/$name/$name"
     /usr/bin/time -v -o "$e/$name-time.txt" timeout --kill-after=15s 8m "$bolt" "$original" -o "$instrumented" \
-      --instrument --instrumentation-file="$w/profiles/$name.fdata" \
+      --no-threads --sequential-disassembly --instrument --instrumentation-file="$w/profiles/$name.fdata" \
       --instrumentation-file-append-pid --instrumentation-binpath="$instrumented" 2>&1 | tee "$e/$name-instrument.log"
     test -x "$instrumented"
 done
