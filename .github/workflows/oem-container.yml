@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, pgo20-bolt-only, pgo20-bolt-tools, pgo20-bolt-instrument, pgo20-bolt-train, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -501,10 +501,10 @@ jobs:
           if-no-files-found: error
 
   pgo20-bolt-instrument:
-    if: inputs.mode == 'pgo20-bolt-instrument'
+    if: inputs.mode == 'pgo20-bolt-instrument' || inputs.mode == 'pgo20-bolt-train'
     needs: preflight-static
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: read
@@ -527,14 +527,29 @@ jobs:
           github-token: ${{ github.token }}
           path: pgo20-input/
       - name: Instrument pinned PGO binaries and emit profiles from a tiny ARM64 workload
+        if: inputs.mode == 'pgo20-bolt-instrument'
         run: bash scripts/smoke-bolt-instrumentation.sh
+      - name: Collect BOLT profiles from pinned kernel compile and real ELF links
+        if: inputs.mode == 'pgo20-bolt-train'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+          bash scripts/smoke-bolt-instrumentation.sh train
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pgo20-bolt-instrument-smoke
+          name: pgo20-bolt-instrument-evidence
           path: bolt-instrument-evidence/
           retention-days: 7
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        if: success() && inputs.mode == 'pgo20-bolt-train'
+        with:
+          name: pgo20-bolt-training-profiles
+          path: bolt-training-profiles/
+          retention-days: 7
+          if-no-files-found: error
+
   pgo20-replay19:
     if: inputs.mode == 'pgo20-lab'
     needs: pgo20-optimize
