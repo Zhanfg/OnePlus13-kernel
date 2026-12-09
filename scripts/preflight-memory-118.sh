@@ -32,7 +32,7 @@ if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
  scripts/config --file out/.config -e DEVTMPFS -e SWAP -e MEMCG -e ZRAM_CHARON_SWAP_OWNER
 fi
 km olddefconfig 2>&1 | tee "$e/overlay.log"
-if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then grep -qx 'CONFIG_DEVTMPFS=y' out/.config; grep -qx 'CONFIG_SWAP=y' out/.config; grep -qx 'CONFIG_ZRAM_CHARON_SWAP_OWNER=y' out/.config; fi
+if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then grep -qx 'CONFIG_DEVTMPFS=y' out/.config; grep -qx 'CONFIG_SWAP=y' out/.config; grep -qx 'CONFIG_ZRAM_CHARON_SWAP_OWNER=y' out/.config; grep -qx 'CONFIG_ZRAM_MULTI_COMP=y' out/.config; fi
 for name in ZRAM KUNIT CRYPTO_LZ4KD CRYPTO_ZSTD_PAGE ZRAM_CHARON_SDDC_EXPERIMENTAL ZRAM_CHARON_SDDC_KUNIT_TEST ZRAM_CHARON_SDDC_SHADOW ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4; do
  grep -qx "CONFIG_$name=y" out/.config
 done
