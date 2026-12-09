@@ -46,7 +46,7 @@ local cpus="$1" serial="$2" report="$3" pid
 qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 1024M -smp "$cpus" \
  -nodefaults -nic none -display none -monitor none -serial stdio -no-reboot \
  -kernel "$image" -initrd "$temp/init.cpio" \
- -append 'console=ttyAMA0 rdinit=/init kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1' \
+ -append 'console=ttyAMA0 rdinit=/init kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1 brd.rd_nr=1 brd.rd_size=2048' \
  > "$serial" 2>&1 &
 pid=$!
 if ! timeout 180 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$pid"; then
@@ -81,6 +81,10 @@ if not m:
 table, pool, stamp, slab, queue, scratch = map(int, m.groups())
 if table != 4096 * 24 or stamp != 4096 * 8 or scratch != 4096 or not 0 < queue <= slab or not pool or pool % scratch:
     raise SystemExit("inconsistent metadata backing evidence")
+if log.count("CHARON_ENCRYPTED_WRITEBACK_PASS blocks=1 reads=1 writes=1") != 1:
+    raise SystemExit("missing encrypted native writeback evidence")
+if "CHARON_ENCRYPTED_WRITEBACK_FAIL" in log:
+    raise SystemExit("guest reported encrypted writeback failure")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
