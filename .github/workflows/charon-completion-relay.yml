@@ -1,9 +1,8 @@
 name: Charon CI completion relay
 on:
   workflow_run:
-    workflows: ["Fusion Kernel OEM container candidate", "Charon 6.6.118 Fast / Debug / Full"]
+    workflows: ["Fusion Kernel OEM container candidate", "Charon 6.6.118 Fast / Debug / Full", "Fusion Kernel control preflight", "Fusion Kernel OEM baseline delta audit"]
     types: [completed]
-    branches: [integration/oem-6.6.118, research/memory-preflight-118, fix/batch04-canonical-preflight]
   workflow_dispatch:
 permissions:
   actions: read
@@ -27,22 +26,19 @@ jobs:
           import json, os, re, subprocess
           
           REPO = "Zhanfg/OnePlus13-kernel"
-          WORKFLOW = 443026314
-          PATH = ".github/workflows/oem-container.yml"
+          WORKFLOWS = {443026314: ".github/workflows/oem-container.yml", 443019611: ".github/workflows/control-preflight.yml", 443016598: ".github/workflows/oem-delta-audit.yml"}
           BOT = 41898282
           PR = 40
-          BRANCHES = {"integration/oem-6.6.118", "research/memory-preflight-118", "fix/batch04-canonical-preflight"}
           CONCLUSIONS = {"success": "成功", "failure": "失败", "cancelled": "已取消", "timed_out": "超时",
                          "skipped": "已跳过", "neutral": "中性", "action_required": "需处理",
                          "startup_failure": "启动失败", "stale": "已过期"}
           
           def eligible(run, run_id):
               return (
-                  run.get("id") == run_id and run.get("workflow_id") == WORKFLOW
-                  and run.get("path", "").split("@", 1)[0] == PATH
+                  run.get("id") == run_id and run.get("workflow_id") in WORKFLOWS
+                  and run.get("path", "").split("@", 1)[0] == WORKFLOWS[run["workflow_id"]]
                   and (run.get("head_repository") or {}).get("full_name", "").lower() == REPO.lower()
                   and (run.get("repository") or {}).get("full_name", "").lower() == REPO.lower()
-                  and run.get("event") == "workflow_dispatch" and run.get("head_branch") in BRANCHES
                   and run.get("status") == "completed" and run.get("conclusion") in CONCLUSIONS
                   and type(run.get("run_attempt")) is int and run["run_attempt"] > 0
               )
