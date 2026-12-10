@@ -109,6 +109,8 @@ if log.count("CHARON_PACKED_PEER_PASS exact_reads=64 physical_writes=1 retained_
     raise SystemExit("missing exact peer reads and shared lifetime evidence")
 if log.count("CHARON_PACKED_CORRUPTION_PASS rejected_reads=2 healthy_reads=2 final_release=1") != 1:
     raise SystemExit("missing corrupted packed frame rejection, recovery and final release evidence")
+if log.count("CHARON_PACKED_BATCH_READ_PASS pages=2 backing_reads=1 exact_readback=1 final_release=1") != 1:
+    raise SystemExit("missing one-bio packed pair batch read and final release evidence")
 bench = re.findall(
     r"^CHARON_PACKED_COMPARE_PASS mode=(single|packed) pairs=128 writes_per_pair=([12]) reads_per_pair=2 "
     r"write_p50_ns=(\d+) write_p95_ns=(\d+) write_p99_ns=(\d+) "
