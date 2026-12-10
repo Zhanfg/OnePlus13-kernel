@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, memory-default-off, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -900,6 +900,64 @@ jobs:
           path: batch04-report/
           retention-days: 14
 
+
+  memory-default-off:
+    needs: preflight-static
+    if: inputs.mode == 'memory-default-off'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    env:
+      CHARON_BATCH: memory
+      CHARON_MODE: debug
+      OEM118_PROFILE: stock
+      CHARON_CLANG_MAJOR: '18'
+      CHARON_MEMORY_DEFAULT_OFF: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate immutable Batch 03 comparison input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p memory-reference
+          gh api repos/Zhanfg/OnePlus13-kernel/actions/artifacts/16300417403/zip > "$RUNNER_TEMP/batch03.zip"
+          printf '%s  %s\n' da3d92cf8215c09532379bba65f0a2f65e81749bad7ed9fb950f2e2648ef91c5 "$RUNNER_TEMP/batch03.zip" | sha256sum -c
+          unzip -q -d memory-reference "$RUNNER_TEMP/batch03.zip" common.sha compiler.sha256 clang.txt lld.txt mode.txt profile.txt tune.txt final.config Module.symvers vmlinux.symvers modules.order modules.builtin
+      - name: Build environment
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
+      - uses: actions/cache/restore@v4
+        with:
+          path: .ccache-fast
+          key: charon-batch-v1-r510928-memory-default-off-${{ github.sha }}
+          restore-keys: |
+            charon-batch-v1-r510928-batch03-
+      - name: Build default-off kernel and Common modules
+        run: bash scripts/build-fast-118.sh
+      - name: Compare full link exports and module inventories
+        run: python3 scripts/check-memory-default-off.py linked memory-reference evidence | tee evidence/memory-default-off-comparison.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-default-off-common-evidence
+          path: |
+            evidence/*.config
+            evidence/*.sha
+            evidence/*.sha256
+            evidence/*.symvers
+            evidence/*.json
+            evidence/*.tsv
+            evidence/*.txt
+            evidence/modules.order
+            evidence/modules.builtin
+            evidence/build.log
+          retention-days: 14
+          if-no-files-found: error
 
   config-preflight:
     needs: preflight-static

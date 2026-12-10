@@ -65,6 +65,13 @@ if [[ "$mode" == debug ]]; then export CCACHE_LOGFILE="$e/ccache.log"; fi
 cfg=arch/arm64/configs/gki_defconfig
 cp "$cfg" "$e/source.gki_defconfig"
 python3 "$root/scripts/configure-memory-118.py" "$cfg" "$profile"
+if [[ "${CHARON_MEMORY_DEFAULT_OFF:-0}" == 1 ]]; then
+ test "${CHARON_BATCH:-}" = memory
+ test "$mode:$profile:$major:$tune" = debug:stock:18:generic
+ grep -qx 'CONFIG_CRYPTO_LZ4KD=m' "$cfg"
+ grep -qx 'CONFIG_CRYPTO_ZSTD_PAGE=m' "$cfg"
+ sed -i -e '/^CONFIG_CRYPTO_LZ4KD=m$/d' -e '/^CONFIG_CRYPTO_ZSTD_PAGE=m$/d' "$cfg"
+fi
 diff -u "$e/source.gki_defconfig" "$cfg" > "$e/config.diff" || test "$?" = 1
 args=(ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- "CC=ccache clang" LD=ld.lld HOSTLD=ld.lld O=out)
 if [[ "${CHARON_ABI_LAB:-0}" == 1 ]]; then args+=("KBUILD_SYMTYPES=1"); fi
@@ -79,6 +86,9 @@ cp out/defconfig "$e/preflight-roundtrip.config"
 make "${args[@]}" KCONFIG_CONFIG="$e/preflight-roundtrip.config" olddefconfig 2>&1 | tee "$e/preflight-roundtrip.log"
 cmp "$e/final.config" out/.config
 python3 "$root/preflight/runner.py" --report "$e/preflight-config.json" config --final "$e/final.config" --roundtrip "$e/preflight-roundtrip.config" --source "$cfg" --canonical "$e/preflight-canonical.defconfig"
+if [[ "${CHARON_MEMORY_DEFAULT_OFF:-0}" == 1 ]]; then
+ python3 "$root/scripts/check-memory-default-off.py" config "$root/memory-reference" "$e"
+fi
 if [[ "${CHARON_TARGETED_PREFLIGHT:-0}" == 1 ]]; then
  endstage
  stage preflight-targeted
