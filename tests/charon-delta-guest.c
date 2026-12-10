@@ -24,6 +24,7 @@
 static unsigned char a[PGSZ] __attribute__((aligned(PGSZ)));
 static unsigned char b[PGSZ] __attribute__((aligned(PGSZ)));
 static unsigned char got[PGSZ] __attribute__((aligned(PGSZ)));
+static unsigned int read_lanes;
 
 static int put(const char *path, const char *s)
 {
@@ -69,7 +70,7 @@ static int scoped_stat(const char *scope, const char *phase, int enabled, int li
 	fclose(f);
 	if (n != 8 || zpool % PGSZ || sum != ctx + readbuf + base + rec + tfm + encoder)
 		return -1;
-	if ((enabled && (!ctx || readbuf != PGSZ || tfm || encoder || (live ? (!base || !rec) : (base || rec)))) ||
+	if ((enabled && (!ctx || readbuf != PGSZ * read_lanes || tfm || encoder || (live ? (!base || !rec) : (base || rec)))) ||
 	    (!enabled && sum))
 		return -1;
 	printf("%s phase=%s zpool=%lu context=%lu read=%lu base=%lu "
@@ -506,6 +507,10 @@ int main(void)
 	}
 	fclose(f);
 	enabled = strstr(boot, " charon_sddc_alias_test=1 ") != NULL;
+	read_lanes = enabled ? 1 : 0;
+	if (enabled && strstr(boot, " charon_sddc_dual_read_test=1 "))
+		read_lanes++;
+	printf("CHARON_DELTA_MODE lanes=%u\n", read_lanes);
 	if (test(enabled) || multi(8, enabled) || multi(16, enabled) ||
 	    multi(24, enabled) || multi(32, enabled))
 		goto fail;

@@ -13,19 +13,23 @@ aarch64-linux-gnu-gcc -std=c17 -O2 -Wall -Wextra -Werror -static -pthread \
 (cd "$t/root"; printf '%s\n' . ./proc ./sys ./dev ./init | cpio --quiet -o -H newc > "$t/init.cpio")
 sha256sum "$image" "$t/init.cpio" > "$e/delta-guest-input.sha256"
 run() {
- local cpus="$1" enabled="$2" serial="$e/delta-${1}cpu-${2}.serial"
+ local cpus="$1" mode="$2" serial="$e/delta-${1}cpu-${2}.serial"
  local opt=''
- [[ "$enabled" == 0 ]] || opt='charon_sddc_alias_test=1'
+ [[ "$mode" == 0 ]] || opt='charon_sddc_alias_test=1'
+ [[ "$mode" != 2 ]] || opt+=' charon_sddc_dual_read_test=1'
  timeout -k 5 240 qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 \
   -m 2048M -smp "$cpus" -nodefaults -nic none -display none -monitor none \
   -serial stdio -no-reboot -kernel "$image" -initrd "$t/init.cpio" \
   -append "console=ttyAMA0 rdinit=/init zram.num_devices=2 $opt panic=-1" > "$serial" 2>&1
  sha256sum "$serial" > "$serial.sha256"
- python3 - "$serial" "$enabled" "$cpus" <<'PY'
+ python3 - "$serial" "$mode" "$cpus" <<'PY'
 import re,sys
 from pathlib import Path
 log=Path(sys.argv[1]).read_text(errors="replace")
-enabled=int(sys.argv[2])
+mode=int(sys.argv[2])
+enabled=int(mode != 0)
+if log.count(f"CHARON_DELTA_MODE lanes={mode}") != 1:
+    raise SystemExit("wrong configured read-lane mode")
 cpus=int(sys.argv[3])
 if len(re.findall(rf"SMP: Total of {cpus} processors activated\.", log)) != 1:
     raise SystemExit("unexpected guest CPU topology")
@@ -49,7 +53,7 @@ for phase, *nums in costs:
     active = enabled and phase in ("live", "released")
     if pool % 4096 or total != ctx+read+base+record+tfm+encoder:
         raise SystemExit("inconsistent backing-page or lower-bound report")
-    if active and (not ctx or read != 4096 or tfm or encoder):
+    if active and (not ctx or read != 4096 * mode or tfm or encoder):
         raise SystemExit("missing decoder scratch or lingering encoder/transform")
     if (active and phase == "live") != bool(base and record) or (phase == "released" and (base or record)) or (not active and total):
         raise SystemExit("retained/missing base or record charge")
@@ -73,7 +77,7 @@ for count in (8, 16, 24, 32):
         service = enabled and phase in ("live", "released")
         if zpool % 4096 or total != ctx + read + base + record + tfm + encoder:
             raise SystemExit("invalid group charge")
-        if (service and (not ctx or read != 4096 or tfm or encoder)) or (not service and total):
+        if (service and (not ctx or read != 4096 * mode or tfm or encoder)) or (not service and total):
             raise SystemExit("wrong group workspace lifetime")
         if bool(base and record) != bool(live) or (not live and (base or record)):
             raise SystemExit("wrong group record lifetime")
@@ -93,4 +97,5 @@ run 2 0
 run 2 1
 run 8 0
 run 8 1
+run 8 2
 printf '%s\n' 'No-swap Delta scratch fixture only. Compressed zsmalloc payload excludes its separate record/base/workspace allocations. No cross-application sharing, physical memory savings, OEM, or hardware claim.' > "$e/runtime-scope.txt"
