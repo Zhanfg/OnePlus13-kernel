@@ -43,13 +43,13 @@ gcc=aarch64-linux-gnu-gcc
 sha256sum "$image" "$temp/init.cpio" > "$e/guest-input.sha256"
 run_guest() {
 local cpus="$1" serial="$2" report="$3" pid
-qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 1024M -smp "$cpus" \
+qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 2048M -smp "$cpus" \
  -nodefaults -nic none -display none -monitor none -serial stdio -no-reboot \
  -kernel "$image" -initrd "$temp/init.cpio" \
  -append 'console=ttyAMA0 rdinit=/init debugfs=on kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1 brd.rd_nr=1 brd.rd_size=2048' \
  > "$serial" 2>&1 &
 pid=$!
-if ! timeout 180 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$pid"; then
+if ! timeout 300 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$pid"; then
  kill "$pid" 2>/dev/null || true
  wait "$pid" || true
  exit 124
@@ -141,6 +141,16 @@ if log.count("CHARON_MIXED_WRITEBACK_PASS framed=1 raw=1 reads=3 writes=2") != 1
     raise SystemExit("missing mixed raw and compressed writeback evidence")
 if log.count("CHARON_SECOND_CODEC_WRITEBACK_PASS priority=1 reads=4 writes=3") != 1:
     raise SystemExit("missing verified second compression codec in writeback")
+for diagnostic in ("KernelAddressSanitizer initialized (generic)", "Lock dependency validator:"):
+    if diagnostic not in log:
+        raise SystemExit("diagnostic kernel did not initialize: " + diagnostic)
+if re.search(r"BUG:\s+KASAN|possible circular locking dependency|possible recursive locking|"
+             r"inconsistent lock state|sleeping function called from invalid context|"
+             r"scheduling while atomic|held lock freed|bad unlock balance|"
+             r"turning off the locking correctness validator|DEBUG_LOCKS_WARN_ON",
+             log, re.I):
+    raise SystemExit("sanitizer or locking diagnostic reported a problem")
+print("Guest passed with Generic KASAN and the lock dependency validator enabled.")
 print("3 ARM64 KUnit suites and scratch-slot shadow, anonymous swap/swapoff and direct MemCG accounting provenance passed.")
 PY
 sha256sum "$serial" > "$serial.sha256"
