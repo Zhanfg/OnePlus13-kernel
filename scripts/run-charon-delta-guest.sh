@@ -20,9 +20,10 @@ run() {
  timeout -k 5 240 qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 \
   -m 2048M -smp "$cpus" -nodefaults -nic none -display none -monitor none \
   -serial stdio -no-reboot -kernel "$image" -initrd "$t/init.cpio" \
-  -append "console=ttyAMA0 rdinit=/init zram.num_devices=2 $opt panic=-1" > "$serial" 2>&1
+  -append "console=ttyAMA0 rdinit=/init zram.num_devices=2 $opt kunit.enable=1 kunit.filter_glob=charon-sddc-* panic=-1" > "$serial" 2>&1
  sha256sum "$serial" > "$serial.sha256"
  python3 "$root/scripts/audit-charon-delta-guest.py" "$serial" "$mode" "$cpus"
+ python3 "$root/scripts/audit-memory-preview-kunit.py" "$serial"
 }
 run 2 0
 run 2 1
