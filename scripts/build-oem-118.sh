@@ -68,26 +68,8 @@ if [[ "$profile" == "preview-01" ]]; then
  cp "$e/DO_NOT_FLASH.txt" "$e/preview-source-lock.json" "$e/final.config" "$out/"
  if test -s "$dist/modules.builtin"; then cp "$dist/modules.builtin" "$e/"; fi
  (cd "$dist"; find . -type f -name '*.ko' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) > "$e/dist-module-sha256.txt"
- python3 - "$dist" "$out" "$lock" <<'PYMODULES'
-from collections import defaultdict
-import hashlib, json, shutil, sys
-from pathlib import Path
-dist, out, lock = map(Path, sys.argv[1:])
-wanted = {Path(p).name for p in json.loads(lock.read_text())["required_new_modules"]}
-found = defaultdict(dict)
-for p in dist.rglob("*.ko"):
-    if p.name in wanted and p.is_file() and not p.is_symlink():
-        with p.open("rb") as src:
-            digest = hashlib.file_digest(src, "sha256").hexdigest()
-        found[p.name][digest] = p
-(out / "modules").mkdir()
-report = {}
-for name in sorted(wanted):
-    hashes = found[name]
-    report[name] = sorted(hashes)
-    if len(hashes) == 1:
-        shutil.copyfile(next(iter(hashes.values())), out / "modules" / name)
-(out / "optional-module-inventory.json").write_text(json.dumps(report, indent=2) + "\n")
-PYMODULES
+ python3 "$root/scripts/collect-preview01-system-dlkm.py" "$dist" "$out" "$lock" "$e/system-dlkm-collection.json"
+ cp "$e/system-dlkm-collection.json" "$out/"
+
  (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 fi
