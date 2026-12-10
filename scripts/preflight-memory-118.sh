@@ -44,9 +44,9 @@ cp out/defconfig "$e/canonical.defconfig"
 cp out/defconfig "$e/roundtrip.config"
 km KCONFIG_CONFIG="$e/roundtrip.config" olddefconfig
 python3 "$root/preflight/runner.py" --report "$e/config.json" config --final "$e/final.config" --roundtrip "$e/roundtrip.config"
-km -j2 drivers/block/zram/zram_drv.o 2>&1 | tee "$e/targeted-build.log"
-test -s out/drivers/block/zram/zram_drv.o
-sha256sum out/drivers/block/zram/zram_drv.o > "$e/object-sha256.txt"
+set -- drivers/block/zram/zram_drv.o drivers/block/zram/charon_sddc_record.o drivers/block/zram/charon_sddc_lz4kd.o
+km -j2 "$@" 2>&1 | tee "$e/targeted-build.log"
+for obj; do test -s "out/$obj"; sha256sum "out/$obj"; done > "$e/object-sha256.txt"
 if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
  km -j"$(nproc)" Image 2>&1 | tee "$e/runtime-build.log"
  test -s out/arch/arm64/boot/Image

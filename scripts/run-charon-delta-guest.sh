@@ -46,8 +46,8 @@ for phase, *nums in costs:
     active = enabled and phase in ("live", "released")
     if pool % 4096 or total != ctx+read+base+record+tfm+encoder:
         raise SystemExit("inconsistent backing-page or lower-bound report")
-    if active and (not ctx or read < 8192 or not tfm or not encoder or encoder % 4096):
-        raise SystemExit("missing allocated decoder or encoder workspace")
+    if active and (not ctx or read < 8192 or tfm or encoder):
+        raise SystemExit("missing decoder scratch or lingering encoder/transform")
     if (active and phase == "live") != bool(base and record) or (phase == "released" and (base or record)) or (not active and total):
         raise SystemExit("retained/missing base or record charge")
 print(costs)

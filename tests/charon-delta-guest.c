@@ -65,8 +65,7 @@ static int delta_stat(const char *phase, int enabled, int live)
 	fclose(f);
 	if (n != 8 || zpool % PGSZ || sum != ctx + readbuf + base + rec + tfm + encoder)
 		return -1;
-	if ((enabled && (!ctx || readbuf < 2 * PGSZ || !tfm || !encoder ||
-			 encoder % PGSZ || (live ? (!base || !rec) : (base || rec)))) ||
+	if ((enabled && (!ctx || readbuf < 2 * PGSZ || tfm || encoder || (live ? (!base || !rec) : (base || rec)))) ||
 	    (!enabled && sum))
 		return -1;
 	printf("CHARON_DELTA_ACCOUNT phase=%s zpool=%lu context=%lu read=%lu base=%lu "
