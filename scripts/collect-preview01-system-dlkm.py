@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,55 @@ MAX_MODULE=32*1024*1024
 def sha(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f,"sha256").hexdigest()
+
+
+# debugfs rdump tries to apply every inode's UID/GID even in read-only mode.
+# Enumerate read-only directory records, then dump only the selected regular
+# inodes without -p. Never mount, chown, or traverse a symlink.
+DIR_ENTRY=re.compile(r"/([0-9]+)/([0-7]{6})/[0-9]+/[0-9]+/([^/\x00-\x1f\x7f]+)/([0-9]*)/")
+DEBUGFS_BANNER=re.compile(r"debugfs [0-9][^\r\n]*")
+
+def run_debugfs(debugfs,image,request,cwd):
+    r=subprocess.run([debugfs,"-R",request,str(image)],cwd=cwd,capture_output=True,text=True,timeout=30)
+    errors=[line for line in r.stderr.splitlines() if line.strip() and not DEBUGFS_BANNER.fullmatch(line)]
+    if r.returncode or errors:
+        raise ValueError(f"debugfs failed {request!r}: {r.stderr[:600]}")
+    return r.stdout
+
+def locate_modules(debugfs,image,temp,wanted):
+    stack=[(2,Path("."))]
+    visited=set()
+    files={name:[] for name in wanted}
+    entries=0
+    while stack:
+        inode,parent=stack.pop()
+        if inode in visited or len(visited)>=1024 or len(parent.parts)>24:
+            raise ValueError("ambiguous or excessive ext4 directory traversal")
+        visited.add(inode)
+        listing=run_debugfs(debugfs,image,f"ls -p <{inode}>",temp)
+        for row in listing.splitlines():
+            if not row.strip():
+                continue
+            entries+=1
+            if entries>100000:
+                raise ValueError("excessive ext4 directory listing")
+            if row=="/0/000000/0/0//0/":  # unused directory record
+                continue
+            m=DIR_ENTRY.fullmatch(row)
+            if not m:
+                raise ValueError("unrecognized ext4 directory listing")
+            node,mode,name,size=m.groups()
+            if name in (".",".."):
+                continue
+            node,mode=int(node),int(mode,8)
+            if not 0 < node <= 0xffffffff:
+                raise ValueError("invalid ext4 inode")
+            path=parent/name
+            if name in wanted:
+                files[name].append((path,node,mode,int(size) if size else 0))
+            if stat.S_ISDIR(mode):
+                stack.append((node,path))
+    return files
 
 def collect(dist,out,expected,debugfs="debugfs"):
     wanted={Path(path).name for path in expected}
@@ -40,33 +90,32 @@ def collect(dist,out,expected,debugfs="debugfs"):
     issues=[]
     with tempfile.TemporaryDirectory(prefix="charon-dlkm-") as raw:
         temp=Path(raw)
-        r=subprocess.run([debugfs,"-R",f"rdump / {temp}",str(image)],capture_output=True,text=True,timeout=180)
-        lines=r.stderr.splitlines()
-        if r.returncode or r.stdout.strip() or any("debugfs " not in line for line in lines if line.strip()):
-            raise ValueError(f"debugfs did not cleanly extract the exact source image: {r.stderr[:600]}")
-        files={k:[] for k in wanted}
-        # Path.rglob does not recurse into symlinked directories.
-        for path in sorted(temp.rglob("*.ko")):
-            if path.name in wanted and path.is_file() and not path.is_symlink():
-                files[path.name].append(path)
-        for name, candidates in sorted(files.items()):
-            locations[name]=[p.relative_to(temp).as_posix() for p in candidates]
-            digests=[]
-            for path in candidates:
-                if not 0 < path.stat().st_size <= MAX_MODULE:
-                    issues.append("invalid module size: "+name)
-                    continue
-                with path.open("rb") as f:
-                    data=f.read(MAX_MODULE+1)
-                digests.append(hashlib.sha256(data).hexdigest())
-                if not (data[:6]==b"\x7fELF\x02\x01" and data[16:20]==b"\x01\x00\xb7\x00"
-                        and audit.module_trailer(data)):
-                    issues.append("missing AArch64 ELF or structural signature: "+name)
-            inventory[name]=sorted(set(digests))
+        files=locate_modules(debugfs,image.resolve(),temp,wanted)
+        for name,candidates in sorted(files.items()):
+            locations[name]=[p.as_posix() for p,_,_,_ in candidates]
+            inventory[name]=[]
             if len(candidates)!=1:
                 issues.append("missing or ambiguous in exact system_dlkm: "+name)
-            elif not any(problem.endswith(": "+name) for problem in issues):
-                shutil.copyfile(candidates[0],out/"modules"/name)
+                continue
+            _,inode,mode,size=candidates[0]
+            if not stat.S_ISREG(mode) or not 0<size<=MAX_MODULE:
+                issues.append("invalid module file type or size: "+name)
+                continue
+            filename=f"module-{inode}"
+            path=temp/filename
+            if path.exists():
+                raise ValueError("required modules share an inode")
+            stdout=run_debugfs(debugfs,image.resolve(),f"dump <{inode}> {filename}",temp)
+            if stdout.strip() or path.is_symlink() or not path.is_file() or path.stat().st_size!=size:
+                raise ValueError(f"debugfs did not dump the exact regular inode for {name}")
+            with path.open("rb") as f:
+                data=f.read(MAX_MODULE+1)
+            inventory[name]=[hashlib.sha256(data).hexdigest()]
+            if not (data[:6]==b"\x7fELF\x02\x01" and data[16:20]==b"\x01\x00\xb7\x00"
+                    and audit.module_trailer(data)):
+                issues.append("missing AArch64 ELF or structural signature: "+name)
+                continue
+            shutil.copyfile(path,out/"modules"/name)
     (out/"optional-module-inventory.json").write_text(json.dumps(inventory,indent=2)+"\n")
     report={"system_dlkm":IMAGE,"system_dlkm_sha256":sha(image),"module_paths":locations,
             "errors":issues,"flashable":False,"cryptographic_trust_verified":False}
