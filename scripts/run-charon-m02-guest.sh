@@ -31,18 +31,21 @@ if re.search(r"CHARON_M02_GUEST_FAIL|WARNING:|BUG:|Oops:|possible circular locki
 if log.count("CHARON_M02_GUEST_PASS") != 1 or log.count("reboot: Power down") != 1:
     raise SystemExit("missing clean shutdown")
 cycles = re.findall(r"^CHARON_M02_SWAP_PASS cycle=(\d+) fault_pages=(\d+) swapoff_pages=(\d+) exact=1 read_sectors=(\d+)\r?$", log, re.M)
-if [int(c) for c, _, _, _ in cycles] != [1, 2] or any(min(int(f), int(s)) < 32 or int(r) <= 0 for _, f, s, r in cycles):
+if [int(c) for c, _, _, _ in cycles] != ([1, 2, 3, 4] if enabled else [1, 2]) or any(min(int(f), int(s)) < 32 or int(r) <= 0 for _, f, s, r in cycles):
     raise SystemExit("missing byte-exact real swap/swapon/swapoff cycle")
-rows = re.findall(r"^CHARON_M02_TRACE_PASS enabled=([01]) lane0=(\d+) lane1=(\d+) completed=(\d+)\r?$", log, re.M)
-if len(rows) != 1:
-    raise SystemExit("missing lane trace")
-armed, lane0, lane1, done = map(int, rows[0])
-if armed != enabled or (armed and (not lane0 or not lane1 or done != lane0 + lane1)) or (not armed and (lane0 or lane1 or done)):
-    raise SystemExit("unexpected worker activity")
-print(f"fixture={armed} lane0={lane0} lane1={lane1} completions={done}")
+rows = re.findall(r"^CHARON_M02_TRACE_PASS phase=(\w+) enabled=([01]) lane0=(\d+) lane1=(\d+) completed=(\d+)\r?$", log, re.M)
+if [row[0] for row in rows] != (["start", "cpu1_offline", "cpu1_restored"] if enabled else ["start"]):
+    raise SystemExit("missing phase-specific lane trace")
+for phase, *counts in rows:
+    armed, lane0, lane1, done = map(int, counts)
+    if armed != enabled or (armed and (not lane0 or not lane1 or done != lane0 + lane1)) or (not armed and (lane0 or lane1 or done)):
+        raise SystemExit("unexpected worker activity: " + phase)
+    print(f"phase={phase} fixture={armed} lane0={lane0} lane1={lane1} completions={done}")
+if log.count("CHARON_M02_HOTPLUG_PASS offline_cycle=3 restored_cycle=4") != enabled:
+    raise SystemExit("missing verified CPU1 down/up evidence")
 PY
 }
 run 2 0  # same Image without the boot-time opt-in
 run 2 1
 run 8 1
-printf '%s\n' 'Isolated guest swap cycles and two-lane workqueue evidence only; no queue-full/error/hotplug acceptance, KMI, or hardware claim.' > "$e/runtime-scope.txt"
+printf '%s\n' 'Isolated guest swap cycles and two-lane workqueue evidence only; no queue-full/error or in-flight migration acceptance, KMI, or hardware claim.' > "$e/runtime-scope.txt"

@@ -33,7 +33,7 @@ scripts/config --file out/.config -e ZRAM -e SWAP -d ZRAM_CHARON_SWAP_OWNER
 if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
  scripts/config --file out/.config -e DEVTMPFS -e FTRACE -e EVENT_TRACING -e KALLSYMS \
   -e PROC_FS -e SYSFS -e CGROUPS -e MEMCG -e DEBUG_KERNEL -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP \
-  -e KASAN -e KASAN_GENERIC -e KASAN_OUTLINE -d KASAN_SW_TAGS -d KASAN_HW_TAGS \
+  -e HOTPLUG_CPU -e KASAN -e KASAN_GENERIC -e KASAN_OUTLINE -d KASAN_SW_TAGS -d KASAN_HW_TAGS \
   -d KASAN_INLINE -d ZSWAP
 fi
 km olddefconfig 2>&1 | tee "$e/control-overlay.log"
@@ -68,7 +68,7 @@ grep -Eq '[[:space:]]charon_compress_run$' "$e/fixture-symbols.txt"
 printf '%s\n' 'M02 targeted object only; no full link, ABI/KMI, guest execution, or flashable artifact.' > "$e/limitations.txt"
 
 if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
- for name in DEVTMPFS FTRACE EVENT_TRACING KALLSYMS PROC_FS SYSFS CGROUPS MEMCG LOCKDEP PROVE_LOCKING DEBUG_ATOMIC_SLEEP KASAN KASAN_GENERIC KASAN_OUTLINE; do
+ for name in DEVTMPFS FTRACE EVENT_TRACING KALLSYMS PROC_FS SYSFS CGROUPS MEMCG LOCKDEP PROVE_LOCKING DEBUG_ATOMIC_SLEEP HOTPLUG_CPU KASAN KASAN_GENERIC KASAN_OUTLINE; do
   grep -qx "CONFIG_$name=y" out/.config
  done
  if grep -qx 'CONFIG_ZSWAP=y' out/.config; then exit 5; fi

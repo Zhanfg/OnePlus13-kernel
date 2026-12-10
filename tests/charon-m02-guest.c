@@ -20,6 +20,7 @@
 #define MAP_BYTES (PAGE * MAP_PAGES)
 #define CGROUP "/sys/fs/cgroup"
 #define GROUP CGROUP "/m02"
+#define CPU1 "/sys/devices/system/cpu/cpu1/online"
 #define TRACE "/sys/kernel/tracing/"
 #define QUEUE "events/workqueue/workqueue_queue_work/"
 #define EXEC_END "events/workqueue/workqueue_execute_end/"
@@ -223,7 +224,7 @@ out:
 	return ret;
 }
 
-static int trace_evidence(int enabled)
+static int trace_evidence(int enabled, const char *phase)
 {
 	unsigned long lane[2] = { 0 }, done = 0;
 	size_t cap = 0, total = 0;
@@ -260,8 +261,51 @@ static int trace_evidence(int enabled)
 	if (!eof || (enabled && (!lane[0] || !lane[1] || done != lane[0] + lane[1])) ||
 	    (!enabled && (lane[0] || lane[1] || done)))
 		return -1;
-	printf("CHARON_M02_TRACE_PASS enabled=%d lane0=%lu lane1=%lu completed=%lu\n",
-	       enabled, lane[0], lane[1], done);
+	printf("CHARON_M02_TRACE_PASS phase=%s enabled=%d lane0=%lu lane1=%lu completed=%lu\n",
+	       phase, enabled, lane[0], lane[1], done);
+	return 0;
+}
+
+static int trace_restart(void)
+{
+	int fd = open(TRACE "trace", O_WRONLY | O_TRUNC | O_CLOEXEC);
+
+	if (fd < 0 || close(fd))
+		return -1;
+	return put(TRACE "tracing_on", "1\n");
+}
+
+static int cpu1_state(char expected)
+{
+	char text[3];
+	int fd = open(CPU1, O_RDONLY | O_CLOEXEC);
+	ssize_t n;
+
+	if (fd < 0)
+		return -1;
+	n = read(fd, text, sizeof(text));
+	if (close(fd))
+		return -1;
+	return n == 2 && text[0] == expected && text[1] == '\n' ? 0 : -1;
+}
+
+static int hotplug_cycles(void)
+{
+	int offline, restored;
+
+	if (cpu1_state('1') || put(CPU1, "0\n"))
+		return -1;
+	offline = cpu1_state('0') || trace_restart() || cycle(3) ||
+		  cpu1_state('0') || trace_evidence(1, "cpu1_offline");
+
+	/* Restore the disposable guest's CPU even if an offline check fails. */
+	restored = put(CPU1, "1\n") || cpu1_state('1');
+	if (offline || restored)
+		return -1;
+	if (trace_restart() || cycle(4) || cpu1_state('1') ||
+	    trace_evidence(1, "cpu1_restored"))
+		return -1;
+	puts("CHARON_M02_HOTPLUG_PASS offline_cycle=3 restored_cycle=4");
 	return 0;
 }
 
@@ -306,7 +350,8 @@ int main(void)
 	    put(TRACE QUEUE "enable", "1\n") ||
 	    put(TRACE EXEC_END "enable", "1\n") ||
 	    put(TRACE "tracing_on", "1\n") ||
-	    cycle(1) || cycle(2) || trace_evidence(enabled) ||
+	    cycle(1) || cycle(2) || trace_evidence(enabled, "start") ||
+	    (enabled && hotplug_cycles()) ||
 	    put(CGROUP "/cgroup.procs", "1\n") || rmdir(GROUP))
 		goto fail;
 	puts("CHARON_M02_GUEST_PASS");
