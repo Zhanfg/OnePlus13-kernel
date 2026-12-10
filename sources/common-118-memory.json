@@ -2,9 +2,9 @@
   "schema_version": 1,
   "source": {
     "repository": "Zhanfg/Charon",
-    "ref": "research/packed-hotplug-118",
-    "commit": "469503c6da10f48f3938fca29db17a8fe6d6a4f7",
-    "tree": "d68602852eb7ec7c43265027e1249296b5dd1821",
+    "ref": "research/kcompressd-118",
+    "commit": "7c598da26b6a662d4aeb35bee54124fd461495a8",
+    "tree": "5d75577270d6eef4b07b1f5805800ea2a9c623a5",
     "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
     "reference_repository": "cctv18/android_kernel_common_oneplus_sm8750",
     "reference_commit": "2a4726b11594dd57d0779d2685fad5c81e5ed553",
@@ -38,13 +38,14 @@
       "drivers/block/zram/charon_sddc_signature.c": "82d4280334dfcf4aac433dcb54eeaa22e1c1b3bc",
       "drivers/block/zram/charon_sddc_signature.h": "bcb84191d9ccc56b875dd1d56d522034215806ff",
       "drivers/block/zram/zram_drv.h": "fcf7701b1cc729c17cf430159593831fa658a814",
-      "Documentation/charon/memory/tests/zram-shadow-smoke.c": "3fa01fb26034293569b7cd780dc56bc8e13947dc",
+      "Documentation/charon/memory/tests/zram-shadow-smoke.c": "cf49d6bae4bf1e429974e094bced247ca2184400",
       "include/linux/charon_swap_owner.h": "215ebae2410d9d39e55fa9f16bff4ca23fc9d19e",
-      "mm/page_io.c": "274db3eefd25f7f948f76fbeee36ef6872579637",
+      "mm/page_io.c": "14a2068d5bbaf50ae82fe0d2b74fb1ed68181df8",
       "drivers/md/dm.c": "0b3002e6434b64183931ea4a6b908a6ec96a480c",
       "include/linux/device-mapper.h": "417bd0b927a2211b2fee56b33aef75775e151863",
       "drivers/block/zram/charon_wb_frame.h": "5856ffa205bc4587aeadfaa15b9fbd9338e2c073",
-      "drivers/block/zram/charon_wb_pack.h": "08208b49ae691a1f34242b9cf8b4e2c03addd615"
+      "drivers/block/zram/charon_wb_pack.h": "08208b49ae691a1f34242b9cf8b4e2c03addd615",
+      "mm/Kconfig": "7d429db02083a388de278f9a17ca20ae9a025bc5"
     },
     "original_import": "2a4726b11594dd57d0779d2685fad5c81e5ed553"
   },
