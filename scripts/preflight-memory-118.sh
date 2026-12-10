@@ -29,12 +29,12 @@ if d: raise SystemExit("source configuration semantics changed; inspect evidence
 PYCONF
 scripts/config --file out/.config -e ZRAM -e DEVTMPFS -e PROC_FS -e SYSFS \
  -e CRYPTO_LZ4KD -e CRYPTO_ZSTD_PAGE -e ZRAM_CHARON_SDDC_EXPERIMENTAL \
- -e ZRAM_CHARON_SDDC_SHADOW -e ZRAM_CHARON_SDDC_ALIAS_FIXTURE -d SWAP \
+ -e ZRAM_CHARON_SDDC_SHADOW -e ZRAM_CHARON_SDDC_ALIAS_FIXTURE -e ZRAM_CHARON_SDDC_DELTA_FIXTURE -d SWAP \
  -d ZRAM_CHARON_SWAP_OWNER -d ZRAM_CHARON_WB_PACK_FIXTURE \
  -e DEBUG_KERNEL -e KASAN -e KASAN_GENERIC -e KASAN_OUTLINE \
  -d KASAN_SW_TAGS -d KASAN_HW_TAGS -d KASAN_INLINE -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP
 km olddefconfig 2>&1 | tee "$e/overlay.log"
-for name in ZRAM ZRAM_CHARON_SDDC_SHADOW ZRAM_CHARON_SDDC_ALIAS_FIXTURE ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4 KASAN KASAN_GENERIC KASAN_OUTLINE LOCKDEP PROVE_LOCKING DEBUG_ATOMIC_SLEEP; do
+for name in ZRAM ZRAM_CHARON_SDDC_SHADOW ZRAM_CHARON_SDDC_ALIAS_FIXTURE ZRAM_CHARON_SDDC_DELTA_FIXTURE CRYPTO_LZ4KD ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4 KASAN KASAN_GENERIC KASAN_OUTLINE LOCKDEP PROVE_LOCKING DEBUG_ATOMIC_SLEEP; do
  grep -qx "CONFIG_$name=y" out/.config
 done
 grep -qx '# CONFIG_SWAP is not set' out/.config
@@ -51,5 +51,5 @@ if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
  km -j"$(nproc)" Image 2>&1 | tee "$e/runtime-build.log"
  test -s out/arch/arm64/boot/Image
  cmp "$e/final.config" out/.config
- bash "$root/scripts/run-charon-alias-guest.sh" "$w/common" "$e"
+ bash "$root/scripts/run-charon-delta-guest.sh" "$w/common" "$e"
 fi

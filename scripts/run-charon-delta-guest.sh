@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+src="$(realpath "$1")"
+e="$(realpath "$2")"
+t="$(mktemp -d)"
+trap 'rm -rf -- "$t"' EXIT
+image="$src/out/arch/arm64/boot/Image"
+test -s "$image"
+mkdir -p "$t/root"/{proc,sys,dev}
+aarch64-linux-gnu-gcc -std=c17 -O2 -Wall -Wextra -Werror -static \
+ "$root/tests/charon-delta-guest.c" -o "$t/root/init"
+(cd "$t/root"; printf '%s\n' . ./proc ./sys ./dev ./init | cpio --quiet -o -H newc > "$t/init.cpio")
+sha256sum "$image" "$t/init.cpio" > "$e/delta-guest-input.sha256"
+run() {
+ local cpus="$1" enabled="$2" serial="$e/delta-${1}cpu-${2}.serial"
+ local opt=''
+ [[ "$enabled" == 0 ]] || opt='charon_sddc_alias_test=1'
+ timeout -k 5 240 qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 \
+  -m 2048M -smp "$cpus" -nodefaults -nic none -display none -monitor none \
+  -serial stdio -no-reboot -kernel "$image" -initrd "$t/init.cpio" \
+  -append "console=ttyAMA0 rdinit=/init zram.num_devices=2 $opt panic=-1" > "$serial" 2>&1
+ sha256sum "$serial" > "$serial.sha256"
+ python3 - "$serial" "$enabled" <<'PY'
+import re,sys
+from pathlib import Path
+log=Path(sys.argv[1]).read_text(errors="replace")
+enabled=int(sys.argv[2])
+if re.search(r"CHARON_DELTA_GUEST_FAIL|WARNING:|BUG:|Oops:|possible circular locking|Kernel panic", log):
+    raise SystemExit("fixture or kernel diagnostic")
+for marker in ("CHARON_DELTA_IDENTICAL_REFUSED", "CHARON_DELTA_BASE_OVERWRITE_DISCARD_PASS", "CHARON_DELTA_RESET_EMPTY", "CHARON_DELTA_GUEST_PASS", "reboot: Power down"):
+    if log.count(marker) != 1:
+        raise SystemExit("missing fixture marker: " + marker)
+rows=re.findall(r"^CHARON_DELTA_RECORD enabled=([01]) base=(\d+) before=(\d+) after=(\d+) exact=1\r?$",log,re.M)
+if len(rows)!=2:
+    raise SystemExit("missing exact record and reset comparisons")
+for armed,base,before,after in (tuple(map(int,p)) for p in rows):
+    if armed!=enabled or not base or not before>base or after!=(base if enabled else before):
+        raise SystemExit("unexpected independent zsmalloc payload accounting")
+print(rows)
+PY
+}
+run 2 0
+run 2 1
+run 8 1
+printf '%s\n' 'No-swap Delta scratch fixture only. Compressed zsmalloc payload excludes its separate record/base/workspace allocations. No cross-application sharing, physical memory savings, OEM, or hardware claim.' > "$e/runtime-scope.txt"
