@@ -101,6 +101,8 @@ if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_decode_dispatch_test\s*$", l
     raise SystemExit("missing packed and legacy read format dispatch KUnit outcome")
 if log.count("CHARON_PACKED_WRITEBACK_PASS slots=2 physical_writes=1 exact_readback=1 final_release=1") != 1:
     raise SystemExit("missing packed writeback on the isolated encrypted RAM fixture")
+if log.count("CHARON_PACKED_OVERFLOW_PASS resident_slots=2 extra_writes=0 exact_readback=1") != 1:
+    raise SystemExit("missing packed overflow refusal and rollback evidence")
 if log.count("CHARON_SWAP_OWNER_TAGS_PASS sampled=1 root_excluded=1 retired_excluded=1") != 1:
     raise SystemExit("missing swap slot tag observation or negative controls")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
