@@ -46,7 +46,7 @@ local cpus="$1" serial="$2" report="$3" pid
 qemu-system-aarch64 -machine virt,accel=tcg -cpu cortex-a57 -m 1024M -smp "$cpus" \
  -nodefaults -nic none -display none -monitor none -serial stdio -no-reboot \
  -kernel "$image" -initrd "$temp/init.cpio" \
- -append 'console=ttyAMA0 rdinit=/init kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1 brd.rd_nr=1 brd.rd_size=2048' \
+ -append 'console=ttyAMA0 rdinit=/init debugfs=on kunit.enable=1 kunit.filter_glob=charon* charon_sddc_test=1 brd.rd_nr=1 brd.rd_size=2048' \
  > "$serial" 2>&1 &
 pid=$!
 if ! timeout 180 bash -c 'while kill -0 "$1" 2>/dev/null; do sleep 1; done' _ "$pid"; then
@@ -103,6 +103,8 @@ if log.count("CHARON_PACKED_WRITEBACK_PASS slots=2 physical_writes=1 exact_readb
     raise SystemExit("missing packed writeback on the isolated encrypted RAM fixture")
 if log.count("CHARON_PACKED_OVERFLOW_PASS resident_slots=2 extra_writes=0 exact_readback=1") != 1:
     raise SystemExit("missing packed overflow refusal and rollback evidence")
+if log.count("CHARON_PACKED_BIO_ERROR_PASS consumed=1 reserved_blocks=0 exact_readback=1 retry=1") != 1:
+    raise SystemExit("missing scoped block-layer write failure, rollback and retry evidence")
 if log.count("CHARON_SWAP_OWNER_TAGS_PASS sampled=1 root_excluded=1 retired_excluded=1") != 1:
     raise SystemExit("missing swap slot tag observation or negative controls")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
