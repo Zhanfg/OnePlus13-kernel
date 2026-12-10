@@ -27,3 +27,34 @@ class TestExportTrace(unittest.TestCase):
             {"foo.ko":m({"extra":C,"other":D}),"bar.ko":m(provided={"extra":C,"other":D}),"qux.ko":m(provided={"other":D})})
         self.assertEqual({x["issue"] for x in r["unresolved_module_imports"]},
                          {"ambiguous_kernel_and_optional_provider","ambiguous_optional_providers"})
+
+class TestStockPairTrace(unittest.TestCase):
+    H="__tracepoint_android_vh_mm_get_zone_mark"
+    I="__traceiter_android_vh_mm_get_zone_mark"
+    CRC="0xb74f2db0"
+    def setup_pair(self, hook=None):
+        fname="modules/oplus_bsp_zram_opt.ko"
+        record={"info":{"name":["oplus_bsp_zram_opt"]},"modversions":{self.H:self.CRC}}
+        stock={"partitions":{p:{"modules":{fname:record}} for p in ("vendor_boot","vendor_dlkm")}}
+        linked={"old":v(),"optional":v(),self.H:v(hook or self.CRC),self.I:v(D),"unrelated":v()}
+        report=T({"old":v()},linked,{"f.ko":m({"optional":C})})
+        return report,linked,stock
+    def test_measured_stock_hook_and_companion_do_not_waive_unrelated_export(self):
+        r, linked, stock = self.setup_pair()
+        M["explain_stock_pair"](r, linked,stock,{})
+        got=r["added_export_trace"]
+        self.assertEqual(got[self.H]["status"],"stock_tracepoint_crc_exact")
+        self.assertEqual(len(got[self.H]["stock_pair_evidence"]["stock_consumers"]),2)
+        self.assertEqual(got[self.I]["status"],"generated_kleaf_traceiter_companion")
+        self.assertEqual(got["optional"]["status"],"traced_linked_vmlinux_crc")
+        self.assertEqual(got["unrelated"]["status"],"needs_explanation")
+        self.assertFalse(r["flashable"])
+    def test_same_run_different_hook_crc_rejected(self):
+        r, linked, stock = self.setup_pair(D)
+        with self.assertRaisesRegex(ValueError,"same-run stock ABI"):
+            M["explain_stock_pair"](r,linked,stock,{})
+    def test_pair_must_be_new_rows(self):
+        r, linked, stock = self.setup_pair()
+        r["added_export_trace"].pop(self.I)
+        with self.assertRaisesRegex(ValueError,"exact distinct new"):
+            M["explain_stock_pair"](r,linked,stock,{})

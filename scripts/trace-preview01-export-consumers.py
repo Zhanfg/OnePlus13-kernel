@@ -79,10 +79,35 @@ def trace(before,after,modules):
             "added_export_trace":map_rows,"unresolved_module_imports":failures,
             "flashable":False,"target_firmware_abi_verified":False}
 
+def explain_stock_pair(result, linked, stock_index, providers):
+    # Recompute from the same parsed candidate table, never from a carried-over JSON pass.
+    replay = load_sibling("stock_replay", "replay-pjz110-202-stock-abi.py")
+    observed = replay.compare(stock_index, providers, linked)
+    if not observed["offline_stock_import_screen_passed"]:
+        raise ValueError("same-run stock ABI replay blocks added watermark exports")
+    entries = result["added_export_trace"]
+    pair = (
+        (replay.HOOK, "stock_tracepoint_crc_exact", {
+            "stock_consumers": observed["measured_stock_hook_consumers"],
+        }),
+        (replay.ITER, "generated_kleaf_traceiter_companion", {
+            "scope": "generated KMI pair; no stock import asserted",
+            "tracepoint": replay.HOOK,
+        }),
+    )
+    for name, status, evidence in pair:
+        if name not in entries or entries[name]["record"] != linked[name]:
+            raise ValueError("stock pair not present as exact distinct new linked rows")
+        entries[name].update(status=status, stock_pair_evidence=evidence)
+    result["stock_scope"] = observed["stock_target"]
+    return result
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     for arg in ("baseline","candidate","module-dir","inventory","lock"):
         p.add_argument("--"+arg,type=Path,required=True)
+    p.add_argument("--stock-pjz110-202", type=Path, help="Optional pinned private stock manifest for exact .202 pair")
     a=p.parse_args()
     try:
         spec=json.loads(a.lock.read_text())
@@ -97,10 +122,13 @@ def main():
         before=audit.kmi.parse_symvers(a.baseline.read_bytes())
         after=audit.kmi.parse_symvers(a.candidate.read_bytes())
         result=trace(before,after,modules)
+        if a.stock_pjz110_202:
+            stock = load_sibling("stock_replay_intake", "replay-pjz110-202-stock-abi.py")
+            explain_stock_pair(result, after, *stock.intake(a.stock_pjz110_202))
         result["module_sha256"]={name:mod["sha256"] for name,mod in modules.items()}
         result["symvers_sha256"]={"baseline":hashlib.sha256(a.baseline.read_bytes()).hexdigest(),
                                   "candidate":hashlib.sha256(a.candidate.read_bytes()).hexdigest()}
-    except (ValueError,OSError,KeyError,subprocess.SubprocessError) as e:
+    except (ValueError,OSError,KeyError,IndexError,TypeError,EOFError,subprocess.SubprocessError) as e:
         p.exit(2,f"malformed or unavailable trace input: {e}\n")
     print(json.dumps(result,sort_keys=True,indent=2))
     incomplete=(result["existing_export_differences"] or result["unresolved_module_imports"] or

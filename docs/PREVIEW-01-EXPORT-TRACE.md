@@ -10,3 +10,27 @@ python3 scripts/trace-preview01-export-consumers.py \
 ```
 
 The kmod `--show-modversions` and `--show-exports` query modes parse file bytes and never load modules ([kmod source](https://kernel.googlesource.com/pub/scm/utils/kernel/kmod/kmod/+/200c7b32f3442f769f1dcd67f8a9cf549e206214/tools/modprobe.c)). CRCs are compared without treating zero, ambiguous providers or unresolved symbols as matches. The report labels which new vmlinux exports have exact optional consumers and preserves all unexplained additions; exit 1 means the trace is incomplete, not that a vulnerability or boot failure has been proven. No changes to any CRCs, allowlists, system_dlkm content, security checks or tests are made here. This does not prove module load, namespaces/GPL policy, signature trust, runtime behavior, or exact target ColorOS 17 ABI.
+
+## PJZ110 .202 watermark companion
+
+If the exact .202 candidate includes the ACK watermark hook, append
+`--stock-pjz110-202 /path/to/portable-abi-evidence.json` before redirecting
+the output. Use the pinned private Vault input described in
+[the stock replay guide](PREVIEW-01-PJZ110-202-STOCK-REPLAY.md). Keep the
+original ColorOS 16 baseline for the full additive export trace; the earlier
+Preview 01 table can additionally be used to isolate only the later change.
+
+The helper reruns the stock import audit against the **same** parsed
+candidate table, not a previously saved pass. It can explain precisely
+two otherwise unrelated entries: the exact deployed .202 tracepoint CRC
+matches two stock zram module instances, and the independently generated
+trace iterator is its required Kleaf companion, not a claimed stock
+import. The pair must be new to the chosen reference; the old rows remain
+strictly compared. No generic exemption is introduced for an unexplained
+CRC, provider collision, optional module import or unrelated addition.
+
+A host replay on authenticated full-build outputs compared 11,665 earlier
+Preview 01 rows against 11,667 hook-candidate rows: zero existing rows
+changed and both new rows traced as above. That replay did not use the
+ten real optional modules. Their original 27 added exports still require
+actual same-run module bytes and consumer attribution.
