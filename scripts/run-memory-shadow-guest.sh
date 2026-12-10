@@ -105,6 +105,8 @@ if log.count("CHARON_PACKED_OVERFLOW_PASS resident_slots=2 extra_writes=0 exact_
     raise SystemExit("missing packed overflow refusal and rollback evidence")
 if log.count("CHARON_PACKED_BIO_ERROR_PASS consumed=1 reserved_blocks=0 exact_readback=1 retry=1") != 1:
     raise SystemExit("missing scoped block-layer write failure, rollback and retry evidence")
+if log.count("CHARON_PACKED_PEER_PASS exact_reads=64 physical_writes=1 retained_and_freed=1") != 1:
+    raise SystemExit("missing exact peer reads and shared lifetime evidence")
 if log.count("CHARON_SWAP_OWNER_TAGS_PASS sampled=1 root_excluded=1 retired_excluded=1") != 1:
     raise SystemExit("missing swap slot tag observation or negative controls")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
