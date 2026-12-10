@@ -21,11 +21,14 @@ run() {
   -serial stdio -no-reboot -kernel "$image" -initrd "$t/init.cpio" \
   -append "console=ttyAMA0 rdinit=/init zram.num_devices=2 $opt panic=-1" > "$serial" 2>&1
  sha256sum "$serial" > "$serial.sha256"
- python3 - "$serial" "$enabled" <<'PY'
+ python3 - "$serial" "$enabled" "$cpus" <<'PY'
 import re,sys
 from pathlib import Path
 log=Path(sys.argv[1]).read_text(errors="replace")
 enabled=int(sys.argv[2])
+cpus=int(sys.argv[3])
+if len(re.findall(rf"SMP: Total of {cpus} processors activated\.", log)) != 1:
+    raise SystemExit("unexpected guest CPU topology")
 if re.search(r"CHARON_DELTA_GUEST_FAIL|WARNING:|BUG:|Oops:|possible circular locking|Kernel panic", log):
     raise SystemExit("fixture or kernel diagnostic")
 for marker in ("CHARON_DELTA_CONCURRENT_READ_PASS readers=4 reads=256 base_mutations=16", "CHARON_DELTA_IDENTICAL_REFUSED", "CHARON_DELTA_BASE_OVERWRITE_DISCARD_PASS", "CHARON_DELTA_RESET_EMPTY", "CHARON_DELTA_GUEST_PASS", "reboot: Power down"):
@@ -51,7 +54,7 @@ for phase, *nums in costs:
     if (active and phase == "live") != bool(base and record) or (phase == "released" and (base or record)) or (not active and total):
         raise SystemExit("retained/missing base or record charge")
 print(costs)
-for count in (8, 32):
+for count in (8, 16, 24, 32):
     for token in ("ROLLBACK", "LIFETIME"):
         if log.count(f"CHARON_MULTI_{token} n={count} exact=1") != 1:
             raise SystemExit(f"missing exact {token} for {count}")
@@ -76,10 +79,18 @@ for count in (8, 32):
             raise SystemExit("wrong group record lifetime")
         if phase in ("baseline", "released", "reset") and zpool:
             raise SystemExit("unexpected remaining backing pages")
+    samples = re.findall(rf"^CHARON_MULTI_LATENCY n={count} round=(\d+) samples=(\d+) p50_ns=(\d+) p95_ns=(\d+) p99_ns=(\d+)\r?$", log, re.M)
+    if [int(r[0]) for r in samples] != [1, 2, 3]:
+        raise SystemExit("missing latency rounds")
+    for _, total, p50, p95, p99 in (tuple(map(int, r)) for r in samples):
+        if total != 512 or not 0 < p50 <= p95 <= p99:
+            raise SystemExit("invalid read latency sample")
     print(f"validated n={count} ledger", ledger)
+    print(f"validated n={count} latency", samples)
 PY
 }
 run 2 0
 run 2 1
+run 8 0
 run 8 1
 printf '%s\n' 'No-swap Delta scratch fixture only. Compressed zsmalloc payload excludes its separate record/base/workspace allocations. No cross-application sharing, physical memory savings, OEM, or hardware claim.' > "$e/runtime-scope.txt"

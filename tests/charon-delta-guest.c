@@ -6,11 +6,14 @@
 #include <linux/fs.h>
 #include <pthread.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/reboot.h>
+#include <time.h>
 #include <unistd.h>
 
 #define PGSZ 4096U
@@ -314,6 +317,100 @@ static int read_group(unsigned int count, int identical_last)
 	return close(fd) || ret ? -1 : 0;
 }
 
+enum { LATENCY_READS = 128, LATENCY_ROUNDS = 3 };
+
+struct latency_reader {
+	int start;
+	unsigned int worker, count, checked;
+	uint64_t samples[LATENCY_READS];
+};
+
+static uint64_t ns(struct timespec t)
+{
+	return (uint64_t)t.tv_sec * UINT64_C(1000000000) + t.tv_nsec;
+}
+
+static void *read_latency(void *arg)
+{
+	struct latency_reader *r = arg;
+	_Alignas(PGSZ) unsigned char page[PGSZ], expected[PGSZ];
+	char token;
+	int fd = block();
+
+	if (fd < 0)
+		return NULL;
+	if (read(r->start, &token, 1) != 1)
+		goto close_fd;
+	for (; r->checked < LATENCY_READS; r->checked++) {
+		unsigned int i = (r->checked * WORKERS + r->worker) % r->count;
+		struct timespec start, end;
+		ssize_t n;
+
+		make_target(expected, i);
+		if (clock_gettime(CLOCK_MONOTONIC_RAW, &start))
+			break;
+		n = pread(fd, page, sizeof(page), (i + 2) * PGSZ);
+		if (clock_gettime(CLOCK_MONOTONIC_RAW, &end) ||
+		    ns(end) <= ns(start) || n != sizeof(page) ||
+		    memcmp(page, expected, sizeof(page)))
+			break;
+		r->samples[r->checked] = ns(end) - ns(start);
+	}
+close_fd:
+	if (close(fd))
+		r->checked = 0;
+	return NULL;
+}
+
+static int compare_ns(const void *a, const void *b)
+{
+	uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+
+	return (x > y) - (x < y);
+}
+
+static int sample_group(unsigned int count, unsigned int round)
+{
+	struct latency_reader readers[WORKERS] = {0};
+	uint64_t samples[WORKERS * LATENCY_READS];
+	char tokens[WORKERS] = {0};
+	unsigned int started = 0, i;
+	pthread_t threads[WORKERS];
+	int start[2], ret = -1;
+
+	if (pipe2(start, O_CLOEXEC))
+		return -1;
+	for (; started < WORKERS; started++) {
+		readers[started].start = start[0];
+		readers[started].count = count;
+		readers[started].worker = started;
+		if (pthread_create(&threads[started], NULL, read_latency, &readers[started]))
+			break;
+	}
+	if (started == WORKERS && write(start[1], tokens, sizeof(tokens)) == sizeof(tokens))
+		ret = 0;
+	if (close(start[1]))
+		ret = -1;
+	for (i = 0; i < started; i++) {
+		if (pthread_join(threads[i], NULL))
+			return -1;
+		if (readers[i].checked != LATENCY_READS)
+			ret = -1;
+		memcpy(samples + i * LATENCY_READS, readers[i].samples,
+		       sizeof(readers[i].samples));
+	}
+	if (close(start[0]) || ret)
+		return -1;
+	qsort(samples, WORKERS * LATENCY_READS, sizeof(samples[0]), compare_ns);
+	printf("CHARON_MULTI_LATENCY n=%u round=%u samples=%u p50_ns=%" PRIu64
+	       " p95_ns=%" PRIu64 " p99_ns=%" PRIu64 "\n", count, round,
+	       WORKERS * LATENCY_READS,
+	       samples[(WORKERS * LATENCY_READS * 50 + 99) / 100 - 1],
+	       samples[(WORKERS * LATENCY_READS * 95 + 99) / 100 - 1],
+	       samples[(WORKERS * LATENCY_READS * 99 + 99) / 100 - 1]);
+	return 0;
+}
+
 static int multi(unsigned int count, int enabled)
 {
 	_Alignas(PGSZ) unsigned char page[PGSZ];
@@ -350,6 +447,9 @@ static int multi(unsigned int count, int enabled)
 		return -1;
 	printf("CHARON_MULTI_RECORD n=%u enabled=%d base=%lu before=%lu after=%lu exact=1\n",
 	       count, enabled, base, before, after);
+	for (i = 1; i <= LATENCY_ROUNDS; i++)
+		if (sample_group(count, i))
+			return -1;
 
 	fd = block();
 	if (fd < 0)
@@ -406,7 +506,8 @@ int main(void)
 	}
 	fclose(f);
 	enabled = strstr(boot, " charon_sddc_alias_test=1 ") != NULL;
-	if (test(enabled) || multi(8, enabled) || multi(32, enabled))
+	if (test(enabled) || multi(8, enabled) || multi(16, enabled) ||
+	    multi(24, enabled) || multi(32, enabled))
 		goto fail;
 	puts("CHARON_DELTA_GUEST_PASS");
 	fflush(NULL);
