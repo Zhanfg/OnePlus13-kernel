@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "source": {
+    "repository": "Zhanfg/Charon",
+    "ref": "integration/memory-preview-02",
+    "commit": "5942ef2287e983137d97db5b575dea36ca5608f7",
+    "tree": "05076df625163c7f051673c676cee44b41b907c1"
+  },
+  "build_config_scope": "Pinned ARM64 4 KiB LZ4; profile fragments are staged, not cumulative test evidence.",
+  "profiles": {
+    "default-off": {
+      "fragment": "config/memory-preview-02/default-off.config",
+      "origin": "same OEM config/reference required",
+      "gates": [
+        "full OEM build",
+        "ABI/KMI and provider/module inventory versus exact matching OEM baseline",
+        "no test config symbols enabled"
+      ]
+    },
+    "alias-delta": {
+      "fragment": "config/memory-preview-02/alias-delta.config",
+      "previous_controls": [
+        "3f9d93c6d5f1407baaf76551099e098236b551c7"
+      ],
+      "gates": [
+        "full ARM64 link",
+        "KUnit immutable base lifetime",
+        "QEMU no-Swap positive/negative Duo/LZ4KD",
+        "byte-exact data and allocations"
+      ]
+    },
+    "zms": {
+      "fragment": "config/memory-preview-02/zms.config",
+      "previous_controls": [
+        "0c91d5c274819e94b02f45bd8d09aa7e9fa3539e"
+      ],
+      "gates": [
+        "full ARM64 link",
+        "KUnit",
+        "QEMU dm-crypt / RAM only",
+        "true EIO rollback, CRC, CPU1/offline, data integrity"
+      ]
+    },
+    "m02": {
+      "fragment": "config/memory-preview-02/m02.config",
+      "previous_controls": [
+        "f0cd161bde8fa3a9d615253a70611525c899ff37",
+        "df4348a2b4cca2847318d02ce29e9fe72c200d17",
+        "87b9fcb71d9f5ecd4ba051a2b602be602c4bcdc0"
+      ],
+      "gates": [
+        "full ARM64 link",
+        "QEMU true Swap",
+        "saturation and same-sector EIO retry",
+        "swapoff/CPU1 traces and data integrity"
+      ]
+    }
+  }
+}
