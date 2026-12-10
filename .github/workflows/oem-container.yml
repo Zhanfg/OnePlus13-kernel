@@ -19,7 +19,7 @@ on:
       preflight_batch:
         description: Immutable source for configuration-only preflight
         type: choice
-        options: [stock, batch01, batch02, batch03, batch04, memory, memory-m02]
+        options: [stock, batch01, batch02, batch03, batch04, memory, memory-m02, memory-zms]
         default: stock
       profile:
         description: Verified OEM source or isolated native LZ4 default experiment
@@ -922,10 +922,10 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev ccache zstd unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu dwarves time
       - name: Verify pinned source and round-trip Kconfig
-        if: inputs.preflight_batch != 'memory' && inputs.preflight_batch != 'memory-m02'
+        if: inputs.preflight_batch != 'memory' && inputs.preflight_batch != 'memory-m02' && inputs.preflight_batch != 'memory-zms'
         run: bash scripts/build-fast-118.sh
       - name: Install isolated guest dependencies
-        if: (inputs.preflight_batch == 'memory' || inputs.preflight_batch == 'memory-m02') && inputs.memory_runtime
+        if: (inputs.preflight_batch == 'memory' || inputs.preflight_batch == 'memory-m02' || inputs.preflight_batch == 'memory-zms') && inputs.memory_runtime
         run: sudo apt-get install -y -qq qemu-system-arm cpio libc6-dev-arm64-cross
       - name: Memory research configuration and targeted objects
         if: inputs.preflight_batch == 'memory'
@@ -937,6 +937,11 @@ jobs:
         env:
           CHARON_MEMORY_RUNTIME: ${{ inputs.memory_runtime && '1' || '0' }}
         run: bash scripts/preflight-memory-preview-m02.sh
+      - name: Cumulative Memory Preview 02 encrypted ZMS
+        if: inputs.preflight_batch == 'memory-zms'
+        env:
+          CHARON_MEMORY_RUNTIME: ${{ inputs.memory_runtime && '1' || '0' }}
+        run: bash scripts/preflight-memory-preview-zms.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
