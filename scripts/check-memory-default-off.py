@@ -10,10 +10,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "preflight"))
 from runner import read_config
 
 def config_delta(old, new):
-    required = ("ARM64_4K_PAGES", "ZRAM", "ZRAM_DEF_COMP_LZ4", "MODVERSIONS", "MODULE_SIG", "SECURITY_SELINUX")
-    for flag in required:
-        if any(d.get("CONFIG_" + flag) != "y" for d in (old, new)):
-            raise ValueError("required stock config off: " + flag)
+    required = dict.fromkeys(("ARM64_4K_PAGES", "ZRAM_DEF_COMP_LZ4", "MODVERSIONS",
+                              "MODULE_SIG", "MODULE_SIG_PROTECT", "MODULE_SIG_ALL", "SECURITY_SELINUX"), "y")
+    required.update(ZRAM="m", ZRAM_DEF_COMP='"lz4"')
+    for flag, value in required.items():
+        if any(d.get("CONFIG_" + flag) != value for d in (old, new)):
+            raise ValueError(f"required stock config {flag} must be {value}")
     optional = re.compile(r"CONFIG_(?:ZRAM_CHARON_\w+|CHARON_\w+|CRYPTO_LZ4KD|CRYPTO_ZSTD_PAGE|LZ4KD(?:_\w+)?)\Z")
     disabled_only = {name for name, value in new.items()
                      if name not in old and value == "n" and optional.fullmatch(name)}

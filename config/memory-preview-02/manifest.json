@@ -15,7 +15,12 @@
         "full OEM build",
         "ABI/KMI and provider/module inventory versus exact matching OEM baseline",
         "no test config symbols enabled"
-      ]
+      ],
+      "common_replay": {
+        "reference_artifact": 16300417403,
+        "scope": "Common only, no paired-OEM or target-firmware acceptance",
+        "config": "Use inherited Batch 03 stock CONFIG_ZRAM=m and LZ4. Unset both optional codec modules. Do not apply the OEM/guest fragment with CONFIG_ZRAM=y to the Common replay."
+      }
     },
     "alias-delta": {
       "fragment": "config/memory-preview-02/alias-delta.config",
