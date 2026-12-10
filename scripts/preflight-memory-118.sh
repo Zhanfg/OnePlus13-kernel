@@ -27,14 +27,15 @@ d=diff(read_config(p/"source.defconfig"),read_config(p/"source-canonical.defconf
 (p/"source-canonical-delta.json").write_text(json.dumps(d,indent=2)+"\n")
 if d: raise SystemExit("source configuration semantics changed; inspect evidence")
 PYCONF
-if [[ "${CHARON_MEMORY_RUNTIME:-0}" != 0 ]]; then
- printf '%s\n' 'M02 targeted-only profile: the packed-slot runtime harness is not an M02 acceptance test.' >&2
- exit 2
-fi
-
 # Compile and fingerprint the off/on configurations with the same toolchain.
 # Ownership probing is deliberately incompatible with this fixture.
 scripts/config --file out/.config -e ZRAM -e SWAP -d ZRAM_CHARON_SWAP_OWNER
+if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
+ scripts/config --file out/.config -e DEVTMPFS -e FTRACE -e EVENT_TRACING -e KALLSYMS \
+  -e PROC_FS -e SYSFS -e DEBUG_KERNEL -e PROVE_LOCKING -e DEBUG_ATOMIC_SLEEP \
+  -e KASAN -e KASAN_GENERIC -e KASAN_OUTLINE -d KASAN_SW_TAGS -d KASAN_HW_TAGS \
+  -d KASAN_INLINE -d ZSWAP
+fi
 km olddefconfig 2>&1 | tee "$e/control-overlay.log"
 grep -qx '# CONFIG_CHARON_KCOMPRESSD_FIXTURE is not set' out/.config
 for name in ZRAM SWAP ARM64_4K_PAGES ZRAM_DEF_COMP_LZ4; do
@@ -65,3 +66,14 @@ sha256sum out/mm/page_io.o > "$e/object-sha256.txt"
 llvm-nm --defined-only out/mm/page_io.o > "$e/fixture-symbols.txt"
 grep -Eq '[[:space:]]charon_compress_run$' "$e/fixture-symbols.txt"
 printf '%s\n' 'M02 targeted object only; no full link, ABI/KMI, guest execution, or flashable artifact.' > "$e/limitations.txt"
+
+if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
+ for name in DEVTMPFS FTRACE EVENT_TRACING KALLSYMS PROC_FS SYSFS LOCKDEP PROVE_LOCKING DEBUG_ATOMIC_SLEEP KASAN KASAN_GENERIC KASAN_OUTLINE; do
+  grep -qx "CONFIG_$name=y" out/.config
+ done
+ if grep -qx 'CONFIG_ZSWAP=y' out/.config; then exit 5; fi
+ km -j"$(nproc)" Image 2>&1 | tee "$e/runtime-build.log"
+ test -s out/arch/arm64/boot/Image
+ cmp "$e/final.config" out/.config
+ bash "$root/scripts/run-charon-m02-guest.sh" "$w/common" "$e"
+fi
