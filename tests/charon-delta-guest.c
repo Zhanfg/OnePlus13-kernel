@@ -49,6 +49,32 @@ static int mmstat(unsigned long *orig, unsigned long *compr)
 	return ok ? 0 : -1;
 }
 
+static int delta_stat(const char *phase, int enabled, int live)
+{
+	unsigned long zpool, ctx, readbuf, base, rec, tfm, encoder, sum;
+	FILE *f = fopen(SYS "charon_sddc_delta_stat", "re");
+	int n;
+
+	if (!f)
+		return -1;
+	n = fscanf(f, "zsmalloc_backing_bytes=%lu delta_context_slab_bytes=%lu "
+		   "delta_read_slab_bytes=%lu delta_base_slab_bytes=%lu "
+		   "delta_record_slab_bytes=%lu delta_transform_slab_bytes=%lu "
+		   "delta_encoder_pages_bytes=%lu delta_owned_lower_bound_bytes=%lu",
+		   &zpool, &ctx, &readbuf, &base, &rec, &tfm, &encoder, &sum);
+	fclose(f);
+	if (n != 8 || zpool % PGSZ || sum != ctx + readbuf + base + rec + tfm + encoder)
+		return -1;
+	if ((enabled && (!ctx || readbuf < 2 * PGSZ || !tfm || !encoder ||
+			 encoder % PGSZ || (live ? (!base || !rec) : (base || rec)))) ||
+	    (!enabled && sum))
+		return -1;
+	printf("CHARON_DELTA_ACCOUNT phase=%s zpool=%lu context=%lu read=%lu base=%lu "
+	       "record=%lu tfm=%lu encoder=%lu owned=%lu\n", phase, zpool, ctx,
+	       readbuf, base, rec, tfm, encoder, sum);
+	return 0;
+}
+
 static int fresh(void)
 {
 	unsigned long size;
@@ -145,7 +171,8 @@ static int test(int enabled)
 	    put(SYS "reset", "1\n") || fresh())
 		return -1;
 	puts("CHARON_DELTA_IDENTICAL_REFUSED");
-	if (install(enabled))
+	if (delta_stat("baseline", 0, 0) || install(enabled) ||
+	    delta_stat("live", enabled, 1))
 		return -1;
 	if (write_slot(1, replacement))
 		return -1;
@@ -155,12 +182,13 @@ static int test(int enabled)
 	ret = read_match(fd, 1, replacement) || read_match(fd, 2, b) ||
 	      discard(fd, 1) || read_match(fd, 2, b) || discard(fd, 2) ||
 	      mmstat(&orig, &compr) || orig || compr;
-	if (close(fd) || ret)
+	if (close(fd) || ret || delta_stat("released", enabled, 0))
 		return -1;
 	puts("CHARON_DELTA_BASE_OVERWRITE_DISCARD_PASS");
 	if (put(SYS "reset", "1\n") || fresh() || install(enabled) ||
 	    put(SYS "reset", "1\n") || fresh() ||
-	    mmstat(&orig, &compr) || orig || compr || put(SYS "reset", "1\n"))
+	    mmstat(&orig, &compr) || orig || compr || delta_stat("reset", 0, 0) ||
+	    put(SYS "reset", "1\n"))
 		return -1;
 	puts("CHARON_DELTA_RESET_EMPTY");
 	return 0;

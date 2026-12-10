@@ -38,6 +38,19 @@ for armed,base,before,after in (tuple(map(int,p)) for p in rows):
     if armed!=enabled or not base or not before>base or after!=(base if enabled else before):
         raise SystemExit("unexpected independent zsmalloc payload accounting")
 print(rows)
+costs = re.findall(r"^CHARON_DELTA_ACCOUNT phase=(\w+) zpool=(\d+) context=(\d+) read=(\d+) base=(\d+) record=(\d+) tfm=(\d+) encoder=(\d+) owned=(\d+)\r?$", log, re.M)
+if [i[0] for i in costs] != ["baseline", "live", "released", "reset"]:
+    raise SystemExit("missing allocation snapshots")
+for phase, *nums in costs:
+    pool, ctx, read, base, record, tfm, encoder, total = map(int, nums)
+    active = enabled and phase in ("live", "released")
+    if pool % 4096 or total != ctx+read+base+record+tfm+encoder:
+        raise SystemExit("inconsistent backing-page or lower-bound report")
+    if active and (not ctx or read < 8192 or not tfm or not encoder or encoder % 4096):
+        raise SystemExit("missing allocated decoder or encoder workspace")
+    if (active and phase == "live") != bool(base and record) or (phase == "released" and (base or record)) or (not active and total):
+        raise SystemExit("retained/missing base or record charge")
+print(costs)
 PY
 }
 run 2 0
