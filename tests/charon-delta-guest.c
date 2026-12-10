@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/fs.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -65,7 +66,7 @@ static int delta_stat(const char *phase, int enabled, int live)
 	fclose(f);
 	if (n != 8 || zpool % PGSZ || sum != ctx + readbuf + base + rec + tfm + encoder)
 		return -1;
-	if ((enabled && (!ctx || readbuf < 2 * PGSZ || tfm || encoder || (live ? (!base || !rec) : (base || rec)))) ||
+	if ((enabled && (!ctx || readbuf != PGSZ || tfm || encoder || (live ? (!base || !rec) : (base || rec)))) ||
 	    (!enabled && sum))
 		return -1;
 	printf("CHARON_DELTA_ACCOUNT phase=%s zpool=%lu context=%lu read=%lu base=%lu "
@@ -116,6 +117,79 @@ static int write_slot(unsigned int slot, const unsigned char *data)
 	if (close(fd))
 		return -1;
 	return ret ? -1 : 0;
+}
+
+enum { WORKERS = 4, READS = 64, MUTATIONS = 16 };
+
+struct reader {
+	int start;
+	unsigned int checked;
+};
+
+static void *read_target(void *arg)
+{
+	struct reader *r = arg;
+	_Alignas(PGSZ) unsigned char page[PGSZ];
+	char token;
+	int fd;
+
+	if (read(r->start, &token, 1) != 1)
+		return NULL;
+	fd = block();
+	if (fd < 0)
+		return NULL;
+	for (; r->checked < READS; r->checked++) {
+		if (pread(fd, page, sizeof(page), 2 * PGSZ) != sizeof(page) ||
+		    memcmp(page, b, sizeof(page)))
+			break;
+	}
+	if (close(fd))
+		r->checked = 0;
+	return NULL;
+}
+
+static int concurrent_readback(const unsigned char *replacement)
+{
+	struct reader args[WORKERS] = {0};
+	pthread_t threads[WORKERS];
+	int start[2], fd, ret = -1;
+	char tokens[WORKERS] = {0};
+	unsigned int i, started = 0, checked = 0;
+
+	if (pipe2(start, O_CLOEXEC))
+		return -1;
+	fd = block();
+	if (fd < 0)
+		goto close_gate;
+	for (; started < WORKERS; started++) {
+		args[started].start = start[0];
+		if (pthread_create(&threads[started], NULL, read_target, &args[started]))
+			break;
+	}
+	if (started != WORKERS || write(start[1], tokens, sizeof(tokens)) != sizeof(tokens))
+		goto close_gate;
+	for (i = 0; i < MUTATIONS; i++) {
+		if (pwrite(fd, replacement, PGSZ, PGSZ) != PGSZ || discard(fd, 1))
+			goto close_gate;
+	}
+	ret = 0;
+close_gate:
+	if (close(start[1]))
+		ret = -1;
+	for (i = 0; i < started; i++) {
+		if (pthread_join(threads[i], NULL))
+			return -1;
+		checked += args[i].checked;
+	}
+	if (close(start[0]))
+		ret = -1;
+	if (fd >= 0 && close(fd))
+		ret = -1;
+	if (ret || checked != WORKERS * READS)
+		return -1;
+	printf("CHARON_DELTA_CONCURRENT_READ_PASS readers=%u reads=%u base_mutations=%u\n",
+	       WORKERS, checked, MUTATIONS);
+	return 0;
 }
 
 static int install(int enabled)
@@ -186,7 +260,7 @@ static int test(int enabled)
 	if (delta_stat("baseline", 0, 0) || install(enabled) ||
 	    delta_stat("live", enabled, 1))
 		return -1;
-	if (write_slot(1, replacement))
+	if (concurrent_readback(replacement) || write_slot(1, replacement))
 		return -1;
 	fd = block();
 	if (fd < 0)

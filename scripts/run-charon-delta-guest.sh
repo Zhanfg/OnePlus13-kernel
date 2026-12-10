@@ -8,7 +8,7 @@ trap 'rm -rf -- "$t"' EXIT
 image="$src/out/arch/arm64/boot/Image"
 test -s "$image"
 mkdir -p "$t/root"/{proc,sys,dev}
-aarch64-linux-gnu-gcc -std=c17 -O2 -Wall -Wextra -Werror -static \
+aarch64-linux-gnu-gcc -std=c17 -O2 -Wall -Wextra -Werror -static -pthread \
  "$root/tests/charon-delta-guest.c" -o "$t/root/init"
 (cd "$t/root"; printf '%s\n' . ./proc ./sys ./dev ./init | cpio --quiet -o -H newc > "$t/init.cpio")
 sha256sum "$image" "$t/init.cpio" > "$e/delta-guest-input.sha256"
@@ -28,7 +28,7 @@ log=Path(sys.argv[1]).read_text(errors="replace")
 enabled=int(sys.argv[2])
 if re.search(r"CHARON_DELTA_GUEST_FAIL|WARNING:|BUG:|Oops:|possible circular locking|Kernel panic", log):
     raise SystemExit("fixture or kernel diagnostic")
-for marker in ("CHARON_DELTA_IDENTICAL_REFUSED", "CHARON_DELTA_BASE_OVERWRITE_DISCARD_PASS", "CHARON_DELTA_RESET_EMPTY", "CHARON_DELTA_GUEST_PASS", "reboot: Power down"):
+for marker in ("CHARON_DELTA_CONCURRENT_READ_PASS readers=4 reads=256 base_mutations=16", "CHARON_DELTA_IDENTICAL_REFUSED", "CHARON_DELTA_BASE_OVERWRITE_DISCARD_PASS", "CHARON_DELTA_RESET_EMPTY", "CHARON_DELTA_GUEST_PASS", "reboot: Power down"):
     if log.count(marker) != 1:
         raise SystemExit("missing fixture marker: " + marker)
 rows=re.findall(r"^CHARON_DELTA_RECORD enabled=([01]) base=(\d+) before=(\d+) after=(\d+) exact=1\r?$",log,re.M)
