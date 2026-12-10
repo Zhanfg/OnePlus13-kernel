@@ -61,11 +61,18 @@ elif mode == "config":
         'CONFIG_ZRAM_DEF_COMP="lz4"', 'CONFIG_DEFAULT_TCP_CONG="cubic"',
         "CONFIG_SECURITY_SELINUX=y", "CONFIG_MODVERSIONS=y",
         "CONFIG_MODULE_SIG=y", "CONFIG_MODULE_SIG_PROTECT=y", "CONFIG_MODULE_SIG_ALL=y",
-        "CONFIG_SLIM_SCHED=y", "CONFIG_SCHED_CLASS_EXT=y", "CONFIG_TMPFS_XATTR=y",
+        "CONFIG_TRIM_UNUSED_KSYMS=y", "CONFIG_SLIM_SCHED=y", "CONFIG_SCHED_CLASS_EXT=y", "CONFIG_TMPFS_XATTR=y",
         "# CONFIG_MODULE_SIG_FORCE is not set",
     }
     missing = sorted((set(lock["added_defconfig"]) | defaults) - rows)
     require(not missing, "lost required Image configuration: " + ", ".join(missing))
     print(chosen)
+elif mode == "symvers":
+    want = lock["required_stock_export"]
+    rows = [line.split() for line in Path(arg).read_text().splitlines()]
+    hits = [row for row in rows if len(row) >= 2 and row[1] == want["symbol"]]
+    expected = [want[k] for k in ("crc", "symbol", "provider", "kind")]
+    require(hits == [expected], f"generated OEM stock-export mismatch: {hits!r}; expected {expected!r}")
+    print("checked generated stock export:", *hits[0])
 else:
-    raise SystemExit("expected stage or config")
+    raise SystemExit("expected stage, config or symvers")

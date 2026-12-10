@@ -1,8 +1,8 @@
 {
   "source": {
-    "sha": "8943dbd15be15eedb07d5df049cecfda0bffc4c0",
-    "tree": "b2b703eb137e0dc9644103b22ac2ca85951cb574",
-    "ref": "integration/preview-01-oem-6.6.118"
+    "sha": "6d5d5b51e8c88cd9fec07d4f737318543bdc6fa7",
+    "tree": "e0a5b5c3b30fb0bb424bb5e8baa9131b0321a2ba",
+    "ref": "fix/preview01-pjz110-202-zone-watermark"
   },
   "stock": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
   "compiler": {
@@ -59,6 +59,28 @@
     "net/ipv4/tcp_brutal.c": {
       "before": null,
       "after": "07053855101019ad61bfb7ad953bfecba2cb1832"
+    },
+    "drivers/android/vendor_hooks.c": {
+      "before": "2d64b03a1bec172714d084a28024a22eca832a1f",
+      "after": "bd33a26ec6bae5ece0a1ea0b7ee5f6c3200e91cd"
+    },
+    "include/trace/hooks/vmscan.h": {
+      "before": "3ca2201850ae6eb696ccb3cba4ecd6967b532788",
+      "after": "5fdc42114f4d176d68500cf08b9034ecf9515488"
+    },
+    "mm/vmscan.c": {
+      "before": "367549bafdf1b0616533c6143eb65c69403c8ec2",
+      "after": "6dfed9dc10fd7d18cd1079f0b91369fb5d397f06"
+    },
+    "android/abi_gki_aarch64_oplus": {
+      "before": "63af968790ce4913be329d169f3a383b0ffd6afe",
+      "after": "363becfd72a3eb91e650970e101fb4a715d78e15"
     }
+  },
+  "required_stock_export": {
+    "symbol": "__tracepoint_android_vh_mm_get_zone_mark",
+    "crc": "0xb74f2db0",
+    "provider": "vmlinux",
+    "kind": "EXPORT_SYMBOL_GPL"
   }
 }

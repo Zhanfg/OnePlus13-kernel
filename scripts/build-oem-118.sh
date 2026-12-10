@@ -62,6 +62,7 @@ test -s "$e/Module.symvers"
 printf '%s\n' 'Research build only. Exact target firmware KMI and device acceptance required. Do not flash.' > "$e/DO_NOT_FLASH.txt"
 
 if [[ "$profile" == "preview-01" ]]; then
+ python3 "$root/scripts/stage-preview01-oem.py" symvers "$lock" "$e/Module.symvers" | tee "$e/pjz110-202-stock-hook.txt"
  out="$root/preview-build-inputs"
  mkdir -p "$out"
  cp "$image" "$out/Image"
