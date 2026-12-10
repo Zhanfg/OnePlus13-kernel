@@ -29,6 +29,10 @@
 #define EXEC_START "events/workqueue/workqueue_execute_start/"
 #define ENTER "events/raw_syscalls/sys_enter/"
 #define EXIT "events/raw_syscalls/sys_exit/"
+#define CPU_ENTER "events/cpuhp/cpuhp_enter/"
+#define CPU_MULTI_ENTER "events/cpuhp/cpuhp_multi_enter/"
+#define CPU_EXIT "events/cpuhp/cpuhp_exit/"
+#define CPU_ONLINE "/sys/devices/system/cpu/cpu1/online"
 
 static int put(const char *path, const char *s)
 {
@@ -430,13 +434,13 @@ out:
 
 enum { RACE_CHILDREN = 8 };
 
-static int count_overlap(unsigned int *overlap)
+static int count_overlap(int hotplug, unsigned int *overlap)
 {
 	char *line = NULL;
 	size_t cap = 0, bytes = 0;
 	ssize_t n;
 	FILE *file;
-	unsigned int entered = 0, exited = 0, busy = 0, jobs = 0;
+	unsigned int entered = 0, exited = 0, depth = 0, busy = 0, jobs = 0;
 	unsigned long retained, written;
 	int ret = -1, complete_buffer = 0;
 
@@ -453,18 +457,29 @@ static int count_overlap(unsigned int *overlap)
 		if (sscanf(line, "# entries-in-buffer/entries-written: %lu/%lu",
 			   &retained, &written) == 2)
 			complete_buffer = retained == written && written > 0;
-		if (strstr(line, "sys_enter:")) {
-			if (entered++ || exited)
+		if ((!hotplug && strstr(line, "sys_enter:")) ||
+		    (hotplug && (strstr(line, "cpuhp_enter:") ||
+				 strstr(line, "cpuhp_multi_enter:")))) {
+			if (!hotplug && (entered || exited))
 				goto out;
-			*overlap = busy;
-		} else if (strstr(line, "sys_exit:")) {
-			if (entered != 1 || exited++)
+			if (!depth)
+				*overlap += busy;
+			depth++;
+			entered++;
+		} else if ((!hotplug && strstr(line, "sys_exit:")) ||
+			   (hotplug && strstr(line, "cpuhp_exit:"))) {
+			const char *ret_text = strstr(line, "ret: ");
+			int cb;
+			if (!depth ||
+			    (hotplug && (!ret_text || sscanf(ret_text, "ret: %d", &cb) != 1 || cb)))
 				goto out;
+			depth--;
+			exited++;
 		} else if (strstr(line, "charon_compress_run")) {
 			if (strstr(line, "workqueue_execute_start:")) {
 				busy++;
 				jobs++;
-				if (entered && !exited)
+				if (depth)
 					(*overlap)++;
 			} else if (strstr(line, "workqueue_execute_end:")) {
 				if (!busy)
@@ -473,12 +488,12 @@ static int count_overlap(unsigned int *overlap)
 			}
 		}
 	}
-	if (feof(file) && complete_buffer && entered == 1 && exited == 1 &&
-	    !busy && jobs && *overlap)
+	if (feof(file) && complete_buffer && entered && entered == exited &&
+	    !depth && !busy && jobs && *overlap)
 		ret = 0;
 out:
-	printf("CHARON_M02_RACE_TRACE enter=%u exit=%u jobs=%u busy_end=%u overlap=%u\n",
-	       entered, exited, jobs, busy, *overlap);
+	printf("CHARON_M02_%s_TRACE enter=%u exit=%u jobs=%u busy_end=%u overlap=%u\n",
+	       hotplug ? "HOTPLUG" : "RACE", entered, exited, jobs, busy, *overlap);
 	free(line);
 	fclose(file);
 	return ret;
@@ -514,9 +529,20 @@ out:
 	return ret;
 }
 
-static int swapoff_race(void)
+static int cpu1_is(int expected)
 {
-	int pipes[3][2], active = 0, ret = -1, child_clean = 1;
+	FILE *f = fopen(CPU_ONLINE, "re");
+	int value, ok;
+
+	if (!f)
+		return -1;
+	ok = fscanf(f, "%d", &value) == 1 && value == expected;
+	return !fclose(f) && ok ? 0 : -1;
+}
+
+static int transition_race(int hotplug)
+{
+	int pipes[3][2], active = 0, ret = -1, child_clean = 1, cpu_down = 0;
 	pid_t pids[RACE_CHILDREN];
 	unsigned int opened = 0, launched = 0, i, overlap = 0;
 	unsigned long pswp, start_vm, start_dev, sectors, used;
@@ -526,9 +552,21 @@ static int swapoff_race(void)
 	snprintf(filter, sizeof(filter), "common_pid == 1 && id == %ld\n", (long)SYS_swapoff);
 	if (put(TRACE "tracing_on", "0\n") || put(TRACE "trace_clock", "mono\n") ||
 	    put(TRACE "buffer_size_kb", "8192\n") ||
-	    put(TRACE ENTER "filter", filter) || put(TRACE EXIT "filter", filter) ||
-	    put(TRACE ENTER "enable", "1\n") || put(TRACE EXIT "enable", "1\n") ||
-	    put(TRACE EXEC_START "enable", "1\n") || start_swap())
+	    put(TRACE EXEC_START "enable", "1\n"))
+		goto out;
+	if (hotplug) {
+		if (cpu1_is(1) ||
+		    put(TRACE CPU_ENTER "filter", "cpu == 1\n") ||
+		    put(TRACE CPU_MULTI_ENTER "filter", "cpu == 1\n") ||
+		    put(TRACE CPU_EXIT "filter", "cpu == 1\n") ||
+		    put(TRACE CPU_ENTER "enable", "1\n") ||
+		    put(TRACE CPU_MULTI_ENTER "enable", "1\n") ||
+		    put(TRACE CPU_EXIT "enable", "1\n"))
+			goto out;
+	} else if (put(TRACE ENTER "filter", filter) || put(TRACE EXIT "filter", filter) ||
+		   put(TRACE ENTER "enable", "1\n") || put(TRACE EXIT "enable", "1\n"))
+		goto out;
+	if (start_swap())
 		goto out;
 	active = 1;
 	if (pressure_stats(&start_vm, &start_dev))
@@ -563,7 +601,16 @@ static int swapoff_race(void)
 			break;
 		usleep(100);
 	}
-	if (i == 256 || swapoff("/dev/zram0"))
+	if (i == 256)
+		goto out;
+	if (hotplug) {
+		if (put(CPU_ONLINE, "0\n"))
+			goto out;
+		cpu_down = 1;
+		if (cpu1_is(0))
+			goto out;
+	}
+	if (swapoff("/dev/zram0"))
 		goto out;
 	active = 0;
 	if (swap_used(0, &used) ||
@@ -588,15 +635,18 @@ out:
 	if (!ret) {
 		/* The final workqueue return can trail BIO completion; keep its trace. */
 		usleep(10000);
-		if (!child_clean || count_overlap(&overlap))
+		if (!child_clean || count_overlap(hotplug, &overlap))
 			ret = -1;
 	}
 	if (active && swapoff("/dev/zram0"))
-		return -1;
+		ret = -1;
+	if (cpu_down && (put(CPU_ONLINE, "1\n") || cpu1_is(1)))
+		ret = -1;
 	if (put("/sys/block/zram0/reset", "1\n"))
 		return -1;
 	if (!ret)
-		printf("CHARON_M02_INFLIGHT_PASS workers=%u pages=%u overlap=%u exact=1\n",
+		printf("CHARON_M02_%s_PASS workers=%u pages=%u overlap=%u exact=1\n",
+		       hotplug ? "HOTPLUG_INFLIGHT" : "INFLIGHT",
 		       RACE_CHILDREN, RACE_CHILDREN * MAP_PAGES, overlap);
 	return ret;
 }
@@ -645,7 +695,7 @@ int main(void)
 	    put(TRACE FULL "enable", "1\n") ||
 	    put(TRACE "tracing_on", "1\n") ||
 	    cycle(1) || cycle(2) || trace_evidence(enabled, "start", 0, 0) ||
-	    (enabled && (pressure_cycle(require_full) || swapoff_race())) ||
+	    (enabled && (pressure_cycle(require_full) || transition_race(1))) ||
 	    put(CGROUP "/cgroup.procs", "1\n") || rmdir(GROUP))
 		goto fail;
 	puts("CHARON_M02_GUEST_PASS");
