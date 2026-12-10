@@ -95,6 +95,10 @@ if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_packed_ownership_test\s*$", 
     raise SystemExit("missing packed backing ownership KUnit outcome")
 if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_packed_revalidate_test\s*$", log, re.M):
     raise SystemExit("missing packed slot revalidation KUnit outcome")
+if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_owner_tag_test\s*$", log, re.M):
+    raise SystemExit("missing generation-bound owner tag KUnit outcome")
+if log.count("CHARON_SWAP_OWNER_TAGS_PASS sampled=1 root_excluded=1 retired_excluded=1") != 1:
+    raise SystemExit("missing swap slot tag observation or negative controls")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
     raise SystemExit("missing encrypted compressed writeback evidence")
 if log.count("CHARON_MIXED_WRITEBACK_PASS framed=1 raw=1 reads=3 writes=2") != 1:
