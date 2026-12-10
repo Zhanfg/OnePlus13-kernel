@@ -51,6 +51,32 @@ for phase, *nums in costs:
     if (active and phase == "live") != bool(base and record) or (phase == "released" and (base or record)) or (not active and total):
         raise SystemExit("retained/missing base or record charge")
 print(costs)
+for count in (8, 32):
+    for token in ("ROLLBACK", "LIFETIME"):
+        if log.count(f"CHARON_MULTI_{token} n={count} exact=1") != 1:
+            raise SystemExit(f"missing exact {token} for {count}")
+    rows = re.findall(rf"^CHARON_MULTI_RECORD n={count} enabled=([01]) base=(\d+) before=(\d+) after=(\d+) exact=1\r?$", log, re.M)
+    if len(rows) != 1:
+        raise SystemExit("missing exact group payload")
+    mode, base, before, after = map(int, rows[0])
+    if mode != enabled or not before > base > 0 or after != (base if enabled else before):
+        raise SystemExit("unexpected group payload trace")
+    ledger = re.findall(rf"^CHARON_MULTI_ACCOUNT n={count} phase=(\w+) zpool=(\d+) context=(\d+) read=(\d+) base=(\d+) record=(\d+) tfm=(\d+) encoder=(\d+) owned=(\d+)\r?$", log, re.M)
+    if [r[0] for r in ledger] != ["baseline", "rollback", "live", "released", "reset"]:
+        raise SystemExit("missing group allocation checkpoints")
+    for phase, *nums in ledger:
+        zpool, ctx, read, base, record, tfm, encoder, total = map(int, nums)
+        live = enabled and phase == "live"
+        service = enabled and phase in ("live", "released")
+        if zpool % 4096 or total != ctx + read + base + record + tfm + encoder:
+            raise SystemExit("invalid group charge")
+        if (service and (not ctx or read != 4096 or tfm or encoder)) or (not service and total):
+            raise SystemExit("wrong group workspace lifetime")
+        if bool(base and record) != bool(live) or (not live and (base or record)):
+            raise SystemExit("wrong group record lifetime")
+        if phase in ("baseline", "released", "reset") and zpool:
+            raise SystemExit("unexpected remaining backing pages")
+    print(f"validated n={count} ledger", ledger)
 PY
 }
 run 2 0

@@ -50,7 +50,7 @@ static int mmstat(unsigned long *orig, unsigned long *compr)
 	return ok ? 0 : -1;
 }
 
-static int delta_stat(const char *phase, int enabled, int live)
+static int scoped_stat(const char *scope, const char *phase, int enabled, int live)
 {
 	unsigned long zpool, ctx, readbuf, base, rec, tfm, encoder, sum;
 	FILE *f = fopen(SYS "charon_sddc_delta_stat", "re");
@@ -69,10 +69,15 @@ static int delta_stat(const char *phase, int enabled, int live)
 	if ((enabled && (!ctx || readbuf != PGSZ || tfm || encoder || (live ? (!base || !rec) : (base || rec)))) ||
 	    (!enabled && sum))
 		return -1;
-	printf("CHARON_DELTA_ACCOUNT phase=%s zpool=%lu context=%lu read=%lu base=%lu "
-	       "record=%lu tfm=%lu encoder=%lu owned=%lu\n", phase, zpool, ctx,
+	printf("%s phase=%s zpool=%lu context=%lu read=%lu base=%lu "
+	       "record=%lu tfm=%lu encoder=%lu owned=%lu\n", scope, phase, zpool, ctx,
 	       readbuf, base, rec, tfm, encoder, sum);
 	return 0;
+}
+
+static int delta_stat(const char *phase, int enabled, int live)
+{
+	return scoped_stat("CHARON_DELTA_ACCOUNT", phase, enabled, live);
 }
 
 static int fresh(void)
@@ -280,6 +285,97 @@ static int test(int enabled)
 	return 0;
 }
 
+static void make_target(unsigned char *page, unsigned int i)
+{
+	memcpy(page, a, PGSZ);
+	page[19] ^= i + 1;
+	page[2200 + i] ^= 0x59;
+	page[3711] ^= 0x73;
+}
+
+static int read_group(unsigned int count, int identical_last)
+{
+	_Alignas(PGSZ) unsigned char page[PGSZ];
+	int fd = block(), ret = 0;
+	unsigned int i;
+
+	if (fd < 0)
+		return -1;
+	for (i = 0; i < count; i++) {
+		if (identical_last && i + 1 == count)
+			memcpy(page, a, PGSZ);
+		else
+			make_target(page, i);
+		if (read_match(fd, i + 2, page)) {
+			ret = -1;
+			break;
+		}
+	}
+	return close(fd) || ret ? -1 : 0;
+}
+
+static int multi(unsigned int count, int enabled)
+{
+	_Alignas(PGSZ) unsigned char page[PGSZ];
+	char command[16], scope[64];
+	unsigned long orig, base, before, after;
+	unsigned int i;
+	int fd, ret = 0;
+
+	snprintf(command, sizeof(command), "%u\n", count);
+	snprintf(scope, sizeof(scope), "CHARON_MULTI_ACCOUNT n=%u", count);
+	if (fresh() || scoped_stat(scope, "baseline", 0, 0) ||
+	    write_slot(1, a) || mmstat(&orig, &base) || orig != PGSZ || !base)
+		return -1;
+	for (i = 0; i < count; i++) {
+		make_target(page, i);
+		if (write_slot(i + 2, i + 1 == count ? a : page))
+			return -1;
+	}
+	if (mmstat(&orig, &before) || orig != (count + 1) * PGSZ ||
+	    put(DELTA, command) != (enabled ? ENODATA : EOPNOTSUPP) ||
+	    mmstat(&orig, &after) || orig != (count + 1) * PGSZ ||
+	    after != before || read_group(count, 1) ||
+	    scoped_stat(scope, "rollback", 0, 0))
+		return -1;
+	printf("CHARON_MULTI_ROLLBACK n=%u exact=1\n", count);
+
+	make_target(page, count - 1);
+	if (write_slot(count + 1, page) ||
+	    mmstat(&orig, &before) || orig != (count + 1) * PGSZ ||
+	    put(DELTA, command) != (enabled ? 0 : EOPNOTSUPP) ||
+	    mmstat(&orig, &after) || orig != (count + 1) * PGSZ ||
+	    after != (enabled ? base : before) || before <= base ||
+	    read_group(count, 0) || scoped_stat(scope, "live", enabled, 1))
+		return -1;
+	printf("CHARON_MULTI_RECORD n=%u enabled=%d base=%lu before=%lu after=%lu exact=1\n",
+	       count, enabled, base, before, after);
+
+	fd = block();
+	if (fd < 0)
+		return -1;
+	ret = discard(fd, 1);
+	if (close(fd) || ret || read_group(count, 0))
+		return -1;
+	fd = block();
+	if (fd < 0)
+		return -1;
+	/* Drop every other target first, then recheck the surviving peers. */
+	for (i = 0; !ret && i < count; i += 2)
+		ret = discard(fd, i + 2);
+	for (i = 1; !ret && i < count; i += 2) {
+		make_target(page, i);
+		ret = read_match(fd, i + 2, page) || discard(fd, i + 2);
+	}
+	if (close(fd) || ret || mmstat(&orig, &after) || orig || after ||
+	    scoped_stat(scope, "released", enabled, 0) ||
+	    put(SYS "reset", "1\n") || fresh() ||
+	    scoped_stat(scope, "reset", 0, 0) || put(SYS "reset", "1\n"))
+		return -1;
+	printf("CHARON_MULTI_LIFETIME n=%u exact=1\n", count);
+	return 0;
+}
+
 int main(void)
 {
 	char boot[2048];
@@ -310,7 +406,7 @@ int main(void)
 	}
 	fclose(f);
 	enabled = strstr(boot, " charon_sddc_alias_test=1 ") != NULL;
-	if (test(enabled))
+	if (test(enabled) || multi(8, enabled) || multi(32, enabled))
 		goto fail;
 	puts("CHARON_DELTA_GUEST_PASS");
 	fflush(NULL);
