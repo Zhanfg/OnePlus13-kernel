@@ -477,6 +477,68 @@ static int multi(unsigned int count, int enabled)
 	return 0;
 }
 
+enum lab_kind { LAB_EMPTY, LAB_SAME, LAB_HUGE, LAB_DENSE };
+
+static int exceptional_stat(unsigned long stats[8])
+{
+	FILE *f = fopen(SYS "mm_stat", "re");
+	int result;
+
+	if (!f)
+		return -1;
+	result = fscanf(f, "%lu%lu%lu%lu%lu%lu%lu%lu",
+			&stats[0], &stats[1], &stats[2], &stats[3], &stats[4],
+			&stats[5], &stats[6], &stats[7]);
+	return fclose(f) || result != 8 ? -1 : 0;
+}
+
+static int exceptional_group(enum lab_kind kind, int enabled)
+{
+	_Alignas(PGSZ) unsigned char last[PGSZ], page[PGSZ];
+	static const char * const labels[] = {"EMPTY", "SAME", "HUGE", "DENSE"};
+	unsigned long before[8], after[8];
+	uint32_t rng = 0x2a74916dU;
+	unsigned int i;
+	int fd, ret = 0;
+
+	if (fresh() || write_slot(1, a))
+		return -1;
+	for (i = 0; i < 7; i++) {
+		make_target(page, i);
+		if (write_slot(i + 2, page))
+			return -1;
+	}
+	for (i = 0; i < PGSZ; ++i) {
+		rng ^= rng << 13;
+		rng ^= rng >> 17;
+		rng ^= rng << 5;
+		switch (kind) {
+		case LAB_EMPTY: last[i] = 0; break;
+		case LAB_SAME: last[i] = 0xa5; break;
+		case LAB_HUGE: last[i] = rng; break;
+		case LAB_DENSE: last[i] = a[i] ^ 0x5a; break;
+		}
+	}
+	if ((kind != LAB_EMPTY && write_slot(9, last)) ||
+	    exceptional_stat(before) ||
+	    before[0] != (kind == LAB_EMPTY ? 8 : 9) * PGSZ ||
+	    before[5] != (kind == LAB_SAME) || before[7] != (kind == LAB_HUGE) ||
+	    put(DELTA, "8\n") != (!enabled || kind == LAB_DENSE ? EOPNOTSUPP : EINVAL) ||
+	    exceptional_stat(after) || memcmp(before, after, sizeof(before)) ||
+	    read_group(7, 0))
+		return -1;
+	fd = block();
+	if (fd < 0)
+		return -1;
+	ret = read_match(fd, 1, a) || read_match(fd, 9, last);
+	if (close(fd) || ret || scoped_stat("CHARON_EXCEPTION_ACCOUNT", labels[kind], 0, 0) ||
+	    put(SYS "reset", "1\n"))
+		return -1;
+	printf("CHARON_EXCEPTION_PASS kind=%s enabled=%d exact=1 unchanged=1\n",
+	       labels[kind], enabled);
+	return 0;
+}
+
 int main(void)
 {
 	char boot[2048];
@@ -512,7 +574,9 @@ int main(void)
 		read_lanes++;
 	printf("CHARON_DELTA_MODE lanes=%u\n", read_lanes);
 	if (test(enabled) || multi(8, enabled) || multi(16, enabled) ||
-	    multi(24, enabled) || multi(32, enabled))
+	    multi(24, enabled) || multi(32, enabled) ||
+	    exceptional_group(LAB_EMPTY, enabled) || exceptional_group(LAB_SAME, enabled) ||
+	    exceptional_group(LAB_HUGE, enabled) || exceptional_group(LAB_DENSE, enabled))
 		goto fail;
 	puts("CHARON_DELTA_GUEST_PASS");
 	fflush(NULL);

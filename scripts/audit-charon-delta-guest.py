@@ -70,3 +70,12 @@ for count in (8, 16, 24, 32):
             raise SystemExit("invalid read latency sample")
     print(f"validated n={count} ledger", ledger)
     print(f"validated n={count} latency", samples)
+
+states = re.findall(r"^CHARON_EXCEPTION_PASS kind=(\w+) enabled=([01]) exact=1 unchanged=1\r?$", log, re.M)
+if states != [(kind, str(enabled)) for kind in ("EMPTY", "SAME", "HUGE", "DENSE")]:
+    raise SystemExit("missing exceptional-state rollback coverage")
+charges = re.findall(r"^CHARON_EXCEPTION_ACCOUNT phase=(\w+) zpool=(\d+) context=0 read=0 base=0 record=0 tfm=0 encoder=0 owned=0\r?$", log, re.M)
+if [row[0] for row in charges] != ["EMPTY", "SAME", "HUGE", "DENSE"]:
+    raise SystemExit("failed group retained a Delta-owned charge")
+if log.count("scratch Delta rejected: stage=single_page_decoder_check error=-95") != enabled:
+    raise SystemExit("dense case did not reach the sparse-only decoder gate")
