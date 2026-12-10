@@ -93,6 +93,8 @@ if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_packed_layout_test\s*$", log
     raise SystemExit("missing packed writeback layout KUnit outcome")
 if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_packed_ownership_test\s*$", log, re.M):
     raise SystemExit("missing packed backing ownership KUnit outcome")
+if not re.search(r"^\[.*?\]\s+ok\s+[0-9]+\s+zram_wb_packed_revalidate_test\s*$", log, re.M):
+    raise SystemExit("missing packed slot revalidation KUnit outcome")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
     raise SystemExit("missing encrypted compressed writeback evidence")
 if log.count("CHARON_MIXED_WRITEBACK_PASS framed=1 raw=1 reads=3 writes=2") != 1:
