@@ -126,16 +126,29 @@ static int install(int enabled)
 
 	if (write_slot(1, a) || mmstat(&orig, &base) || orig != PGSZ || !base ||
 	    write_slot(2, b) || mmstat(&orig, &before) || orig != 2 * PGSZ ||
-	    before <= base || put(DELTA, "1\n") != (enabled ? 0 : EOPNOTSUPP) ||
-	    mmstat(&orig, &after) || orig != 2 * PGSZ ||
-	    after != (enabled ? base : before))
+	    before <= base) {
+		fputs("CHARON_DELTA_PHASE_FAIL ordinary_input\n", stderr);
 		return -1;
+	}
+	ret = put(DELTA, "1\n");
+	if (ret != (enabled ? 0 : EOPNOTSUPP)) {
+		fprintf(stderr, "CHARON_DELTA_PHASE_FAIL publish errno=%d\n", ret);
+		return -1;
+	}
+	if (mmstat(&orig, &after) || orig != 2 * PGSZ ||
+	    after != (enabled ? base : before)) {
+		fprintf(stderr, "CHARON_DELTA_PHASE_FAIL payload base=%lu before=%lu\n",
+			base, before);
+		return -1;
+	}
 	fd = block();
 	if (fd < 0)
 		return -1;
 	ret = read_match(fd, 1, a) || read_match(fd, 2, b);
-	if (close(fd) || ret)
+	if (close(fd) || ret) {
+		fputs("CHARON_DELTA_PHASE_FAIL initial_readback\n", stderr);
 		return -1;
+	}
 	printf("CHARON_DELTA_RECORD enabled=%d base=%lu before=%lu after=%lu exact=1\n",
 	       enabled, base, before, after);
 	return 0;
