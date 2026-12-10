@@ -51,9 +51,15 @@ if enabled:
     pages, sectors = map(int, verified[0])
     if not total or pages != total or sectors != pages * 8 or total != queued + full or (sys.argv[3] == "8" and not full):
         raise SystemExit("ZRAM sectors/PSWPOUT/queue/normal synchronous I/O disagree")
+races = re.findall(r"^CHARON_M02_INFLIGHT_PASS workers=8 pages=2048 overlap=(\d+) exact=1\r?$", log, re.M)
+traces = re.findall(r"^CHARON_M02_RACE_TRACE enter=1 exit=1 jobs=(\d+) busy_end=0 overlap=(\d+)\r?$", log, re.M)
+if len(races) != enabled or len(traces) != enabled:
+    raise SystemExit("missing completed overlap trial")
+if enabled and (int(races[0]) <= 0 or int(races[0]) != int(traces[0][1]) or int(traces[0][0]) < int(races[0])):
+    raise SystemExit("neither pending execution at entry nor worker execution within swapoff was proven")
 PY
 }
 run 2 0  # same Image without the boot-time opt-in
 run 2 1
 run 8 1
-printf '%s\n' 'Isolated guest swap cycles and two-lane workqueue evidence only; no write error or in-flight migration acceptance, KMI, or hardware claim.' > "$e/runtime-scope.txt"
+printf '%s\n' 'Isolated guest swap cycles and two-lane workqueue evidence only; only traced swapoff overlap, no CPU migration acceptance or injected write error, KMI, or hardware claim.' > "$e/runtime-scope.txt"

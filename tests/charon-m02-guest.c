@@ -12,6 +12,7 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/swap.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -25,6 +26,9 @@
 #define QUEUE "events/workqueue/workqueue_queue_work/"
 #define FULL "events/charon_kcompressd/charon_kcompressd_sync_fallback/"
 #define EXEC_END "events/workqueue/workqueue_execute_end/"
+#define EXEC_START "events/workqueue/workqueue_execute_start/"
+#define ENTER "events/raw_syscalls/sys_enter/"
+#define EXIT "events/raw_syscalls/sys_exit/"
 
 static int put(const char *path, const char *s)
 {
@@ -424,6 +428,179 @@ out:
 	return ret;
 }
 
+enum { RACE_CHILDREN = 8 };
+
+static int count_overlap(unsigned int *overlap)
+{
+	char *line = NULL;
+	size_t cap = 0, bytes = 0;
+	ssize_t n;
+	FILE *file;
+	unsigned int entered = 0, exited = 0, busy = 0, jobs = 0;
+	unsigned long retained, written;
+	int ret = -1, complete_buffer = 0;
+
+	*overlap = 0;
+	if (put(TRACE "tracing_on", "0\n"))
+		return -1;
+	file = fopen(TRACE "trace", "re");
+	if (!file)
+		return -1;
+	while ((n = getline(&line, &cap, file)) >= 0) {
+		bytes += n;
+		if (bytes > 64U * 1024 * 1024)
+			goto out;
+		if (sscanf(line, "# entries-in-buffer/entries-written: %lu/%lu",
+			   &retained, &written) == 2)
+			complete_buffer = retained == written && written > 0;
+		if (strstr(line, "sys_enter:")) {
+			if (entered++ || exited)
+				goto out;
+			*overlap = busy;
+		} else if (strstr(line, "sys_exit:")) {
+			if (entered != 1 || exited++)
+				goto out;
+		} else if (strstr(line, "charon_compress_run")) {
+			if (strstr(line, "workqueue_execute_start:")) {
+				busy++;
+				jobs++;
+				if (entered && !exited)
+					(*overlap)++;
+			} else if (strstr(line, "workqueue_execute_end:")) {
+				if (!busy)
+					goto out;
+				busy--;
+			}
+		}
+	}
+	if (feof(file) && complete_buffer && entered == 1 && exited == 1 &&
+	    !busy && jobs && *overlap)
+		ret = 0;
+out:
+	printf("CHARON_M02_RACE_TRACE enter=%u exit=%u jobs=%u busy_end=%u overlap=%u\n",
+	       entered, exited, jobs, busy, *overlap);
+	free(line);
+	fclose(file);
+	return ret;
+}
+
+static int race_child(unsigned int seed, int ready, int start, int finish)
+{
+	unsigned char *map;
+	size_t i;
+	char token = 0;
+	int ret = -1;
+
+	map = mmap(NULL, MAP_BYTES, PROT_READ | PROT_WRITE,
+		   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (map == MAP_FAILED)
+		return -1;
+	if (madvise(map, MAP_BYTES, MADV_NOHUGEPAGE))
+		goto out;
+	for (i = 0; i < MAP_BYTES; ++i)
+		map[i] = pattern(i, seed);
+	if (write(ready, &token, 1) != 1 || close(ready))
+		goto out;
+	if (read(start, &token, 1) != 1 || madvise(map, MAP_BYTES, MADV_PAGEOUT) ||
+	    read(finish, &token, 1) != 1)
+		goto out;
+	for (i = 0; i < MAP_BYTES; ++i)
+		if (map[i] != pattern(i, seed))
+			goto out;
+	ret = 0;
+out:
+	if (munmap(map, MAP_BYTES))
+		ret = -1;
+	return ret;
+}
+
+static int swapoff_race(void)
+{
+	int pipes[3][2], active = 0, ret = -1, child_clean = 1;
+	pid_t pids[RACE_CHILDREN];
+	unsigned int opened = 0, launched = 0, i, overlap = 0;
+	unsigned long pswp, start_vm, start_dev, sectors, used;
+	const char tokens[RACE_CHILDREN] = {0};
+	char filter[96], ready;
+
+	snprintf(filter, sizeof(filter), "common_pid == 1 && id == %ld\n", (long)SYS_swapoff);
+	if (put(TRACE "tracing_on", "0\n") || put(TRACE "trace_clock", "mono\n") ||
+	    put(TRACE "buffer_size_kb", "8192\n") ||
+	    put(TRACE ENTER "filter", filter) || put(TRACE EXIT "filter", filter) ||
+	    put(TRACE ENTER "enable", "1\n") || put(TRACE EXIT "enable", "1\n") ||
+	    put(TRACE EXEC_START "enable", "1\n") || start_swap())
+		goto out;
+	active = 1;
+	if (pressure_stats(&start_vm, &start_dev))
+		goto out;
+	for (; opened < 3; opened++)
+		if (pipe2(pipes[opened], O_CLOEXEC))
+			goto out;
+	for (; launched < RACE_CHILDREN; launched++) {
+		pids[launched] = fork();
+		if (!pids[launched]) {
+			close(pipes[0][0]); close(pipes[1][1]); close(pipes[2][1]);
+			_exit(race_child(launched + 30, pipes[0][1], pipes[1][0], pipes[2][0])
+			      ? 1 : 0);
+		}
+		if (pids[launched] < 0)
+			goto out;
+	}
+	close(pipes[0][1]); pipes[0][1] = -1;
+	close(pipes[1][0]); pipes[1][0] = -1;
+	close(pipes[2][0]); pipes[2][0] = -1;
+	/* Wait until every child has dirtied its private anonymous mapping. */
+	for (i = 0; i < RACE_CHILDREN; i++)
+		if (read(pipes[0][0], &ready, 1) != 1)
+			goto out;
+	if (trace_restart() || write(pipes[1][1], tokens, sizeof(tokens)) != sizeof(tokens))
+		goto out;
+	/* Observe actual device progress, not merely a user-space start signal. */
+	for (i = 0; i < 256; i++) {
+		if (pressure_stats(&pswp, &sectors))
+			goto out;
+		if (sectors > start_dev && pswp > start_vm)
+			break;
+		usleep(100);
+	}
+	if (i == 256 || swapoff("/dev/zram0"))
+		goto out;
+	active = 0;
+	if (swap_used(0, &used) ||
+	    write(pipes[2][1], tokens, sizeof(tokens)) != sizeof(tokens))
+		goto out;
+	ret = 0;
+out:
+	/* Close all gates before joining so error paths cannot strand workers. */
+	for (i = 0; i < opened; i++) {
+		if (pipes[i][0] >= 0)
+			close(pipes[i][0]);
+		if (pipes[i][1] >= 0)
+			close(pipes[i][1]);
+	}
+	for (i = 0; i < launched; i++) {
+		int status;
+
+		if (waitpid(pids[i], &status, 0) != pids[i] ||
+		    !WIFEXITED(status) || WEXITSTATUS(status))
+			child_clean = 0;
+	}
+	if (!ret) {
+		/* The final workqueue return can trail BIO completion; keep its trace. */
+		usleep(10000);
+		if (!child_clean || count_overlap(&overlap))
+			ret = -1;
+	}
+	if (active && swapoff("/dev/zram0"))
+		return -1;
+	if (put("/sys/block/zram0/reset", "1\n"))
+		return -1;
+	if (!ret)
+		printf("CHARON_M02_INFLIGHT_PASS workers=%u pages=%u overlap=%u exact=1\n",
+		       RACE_CHILDREN, RACE_CHILDREN * MAP_PAGES, overlap);
+	return ret;
+}
+
 int main(void)
 {
 	char boot[4096];
@@ -468,7 +645,7 @@ int main(void)
 	    put(TRACE FULL "enable", "1\n") ||
 	    put(TRACE "tracing_on", "1\n") ||
 	    cycle(1) || cycle(2) || trace_evidence(enabled, "start", 0, 0) ||
-	    (enabled && pressure_cycle(require_full)) ||
+	    (enabled && (pressure_cycle(require_full) || swapoff_race())) ||
 	    put(CGROUP "/cgroup.procs", "1\n") || rmdir(GROUP))
 		goto fail;
 	puts("CHARON_M02_GUEST_PASS");
