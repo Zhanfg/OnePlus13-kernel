@@ -123,6 +123,16 @@ for mode, _, *times in bench:
     a, b, c, d, e, f = map(int, times)
     if not (0 < a <= b <= c and 0 < d <= e <= f):
         raise SystemExit("unordered or invalid latency percentiles: " + mode)
+aligned = re.findall(
+    r"^CHARON_PACKED_ALIGNED_COMPARE_PASS mode=(single|packed) pairs=128 writes_per_pair=([12]) reads_per_pair=([12]) "
+    r"write_p50_ns=(\d+) write_p95_ns=(\d+) write_p99_ns=(\d+) "
+    r"read_p50_ns=(\d+) read_p95_ns=(\d+) read_p99_ns=(\d+)\s*$", log, re.M)
+if [row[:3] for row in aligned] != [("single", "2", "2"), ("packed", "1", "1")]:
+    raise SystemExit("missing equivalent aligned request with two versus one backing I/O")
+for mode, _, _, *times in aligned:
+    a, b, c, d, e, f = map(int, times)
+    if not (0 < a <= b <= c and 0 < d <= e <= f):
+        raise SystemExit("unordered or invalid aligned latency percentiles: " + mode)
 if log.count("CHARON_SWAP_OWNER_TAGS_PASS sampled=1 root_excluded=1 retired_excluded=1") != 1:
     raise SystemExit("missing swap slot tag observation or negative controls")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
