@@ -12,6 +12,7 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/swap.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 #define PAGE 4096U
@@ -20,9 +21,9 @@
 #define MAP_BYTES (PAGE * MAP_PAGES)
 #define CGROUP "/sys/fs/cgroup"
 #define GROUP CGROUP "/m02"
-#define CPU1 "/sys/devices/system/cpu/cpu1/online"
 #define TRACE "/sys/kernel/tracing/"
 #define QUEUE "events/workqueue/workqueue_queue_work/"
+#define FULL "events/charon_kcompressd/charon_kcompressd_sync_fallback/"
 #define EXEC_END "events/workqueue/workqueue_execute_end/"
 
 static int put(const char *path, const char *s)
@@ -144,15 +145,12 @@ static int pageout(unsigned char *map, unsigned int *nonresident)
 	return -1;
 }
 
-static int cycle(unsigned int index)
+static int start_swap(void)
 {
-	unsigned char header[PAGE] = { 0 }, *map = MAP_FAILED;
+	unsigned char header[PAGE] = { 0 };
 	uint32_t version = 1, last_page = DEVICE_PAGES - 1;
-	unsigned int before_fault, before_off;
-	unsigned long used, reads_before, reads_after;
-	const char *stage = "open_zram";
-	int fd, active = 0, ret = -1;
-	size_t i;
+	unsigned long used;
+	int fd;
 	ssize_t n;
 
 	if (swap_used(0, &used) || zero_size() ||
@@ -160,12 +158,26 @@ static int cycle(unsigned int index)
 		return -1;
 	fd = open("/dev/zram0", O_RDWR | O_CLOEXEC);
 	if (fd < 0)
-		goto out;
+		return -1;
 	memcpy(header + 1024, &version, sizeof(version));
 	memcpy(header + 1028, &last_page, sizeof(last_page));
 	memcpy(header + PAGE - 10, "SWAPSPACE2", 10);
 	n = pwrite(fd, header, sizeof(header), 0);
 	if (close(fd) || n != sizeof(header) || swapon("/dev/zram0", 0))
+		return -1;
+	return 0;
+}
+
+static int cycle(unsigned int index)
+{
+	unsigned char *map = MAP_FAILED;
+	unsigned int before_fault, before_off;
+	unsigned long used, reads_before, reads_after;
+	const char *stage = "start_swap";
+	int active = 0, ret = -1;
+	size_t i;
+
+	if (start_swap())
 		goto out;
 	active = 1;
 	stage = "swap_was_not_empty";
@@ -224,9 +236,10 @@ out:
 	return ret;
 }
 
-static int trace_evidence(int enabled, const char *phase)
+static int trace_evidence(int enabled, const char *phase,
+			  unsigned long expected_writes, int require_full)
 {
-	unsigned long lane[2] = { 0 }, done = 0;
+	unsigned long lane[2] = { 0 }, done = 0, full = 0, bad = 0;
 	size_t cap = 0, total = 0;
 	char *line = NULL;
 	ssize_t n;
@@ -251,6 +264,14 @@ static int trace_evidence(int enabled, const char *phase)
 		if (strstr(line, "workqueue_execute_end:") &&
 		    strstr(line, "charon_compress_run"))
 			++done;
+		if (strstr(line, "charon_kcompressd_sync_fallback:")) {
+			int error;
+			const char *field = strstr(line, "error=");
+
+			++full;
+			if (!field || sscanf(field, "error=%d", &error) != 1 || error)
+				++bad;
+		}
 	}
 	free(line);
 	int eof = feof(f);
@@ -258,9 +279,16 @@ static int trace_evidence(int enabled, const char *phase)
 	fclose(f);
 	printf("CHARON_M02_TRACE_COUNTS enabled=%d lane0=%lu lane1=%lu completed=%lu\n",
 	       enabled, lane[0], lane[1], done);
-	if (!eof || (enabled && (!lane[0] || !lane[1] || done != lane[0] + lane[1])) ||
-	    (!enabled && (lane[0] || lane[1] || done)))
+	if (!eof || bad ||
+	    (enabled && (!lane[0] || !lane[1] || done != lane[0] + lane[1])) ||
+	    (!enabled && (lane[0] || lane[1] || done || full)))
 		return -1;
+	if (expected_writes) {
+		printf("CHARON_M02_PRESSURE_COUNTS writes=%lu async=%lu sync_full=%lu\n",
+		       expected_writes, done, full);
+		if ((require_full && !full) || done + full != expected_writes)
+			return -1;
+	}
 	printf("CHARON_M02_TRACE_PASS phase=%s enabled=%d lane0=%lu lane1=%lu completed=%lu\n",
 	       phase, enabled, lane[0], lane[1], done);
 	return 0;
@@ -275,45 +303,132 @@ static int trace_restart(void)
 	return put(TRACE "tracing_on", "1\n");
 }
 
-static int cpu1_state(char expected)
+static int pressure_worker(unsigned int seed)
 {
-	char text[3];
-	int fd = open(CPU1, O_RDONLY | O_CLOEXEC);
-	ssize_t n;
+	unsigned char *map;
+	unsigned int nonresident;
+	size_t i;
+	int ret = -1;
 
-	if (fd < 0)
+	map = mmap(NULL, MAP_BYTES, PROT_READ | PROT_WRITE,
+		   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (map == MAP_FAILED)
 		return -1;
-	n = read(fd, text, sizeof(text));
-	if (close(fd))
-		return -1;
-	return n == 2 && text[0] == expected && text[1] == '\n' ? 0 : -1;
+	if (madvise(map, MAP_BYTES, MADV_NOHUGEPAGE))
+		goto out;
+	for (i = 0; i < MAP_BYTES; ++i)
+		map[i] = pattern(i, seed);
+	if (pageout(map, &nonresident))
+		goto out;
+	for (i = 0; i < MAP_BYTES; ++i) {
+		if (map[i] != pattern(i, seed))
+			goto out;
+	}
+	ret = 0;
+out:
+	if (munmap(map, MAP_BYTES))
+		ret = -1;
+	return ret;
 }
 
-static int hotplug_cycles(void)
+static int pressure_stats(unsigned long *pswpout, unsigned long *sectors)
 {
-	int offline, restored;
+	char key[64];
+	unsigned long value, fields[7];
+	FILE *f = fopen("/proc/vmstat", "re");
+	int i, got = 0;
 
-	if (cpu1_state('1') || put(CPU1, "0\n"))
+	if (!f)
 		return -1;
-	offline = cpu1_state('0') || trace_restart() || cycle(3) ||
-		  cpu1_state('0') || trace_evidence(1, "cpu1_offline");
-
-	/* Restore the disposable guest's CPU even if an offline check fails. */
-	restored = put(CPU1, "1\n") || cpu1_state('1');
-	if (offline || restored)
+	while (fscanf(f, "%63s %lu", key, &value) == 2) {
+		if (!strcmp(key, "pswpout")) {
+			*pswpout = value;
+			got = 1;
+			break;
+		}
+	}
+	fclose(f);
+	if (!got)
 		return -1;
-	if (trace_restart() || cycle(4) || cpu1_state('1') ||
-	    trace_evidence(1, "cpu1_restored"))
+	f = fopen("/sys/block/zram0/stat", "re");
+	if (!f)
 		return -1;
-	puts("CHARON_M02_HOTPLUG_PASS offline_cycle=3 restored_cycle=4");
+	for (i = 0; i < 7; ++i) {
+		if (fscanf(f, "%lu", &fields[i]) != 1)
+			break;
+	}
+	fclose(f);
+	if (i != 7)
+		return -1;
+	*sectors = fields[6];
 	return 0;
+}
+
+static int pressure_cycle(int require_full)
+{
+	enum { PROCESSES = 8 };
+	unsigned long before_vm, after_vm, before_dev, after_dev;
+	pid_t pid[PROCESSES];
+	int syncfd[2], i, launched = 0, active = 0, ret = -1;
+	const char release[PROCESSES] = { 0 };
+
+	if (start_swap())
+		goto out;
+	active = 1;
+	if (pressure_stats(&before_vm, &before_dev) || trace_restart() ||
+	    pipe2(syncfd, O_CLOEXEC))
+		goto out;
+	for (i = 0; i < PROCESSES; ++i) {
+		pid[i] = fork();
+		if (!pid[i]) {
+			char ch;
+
+			close(syncfd[1]);
+			if (read(syncfd[0], &ch, 1) != 1)
+				_exit(2);
+			close(syncfd[0]);
+			_exit(pressure_worker(i + 1) ? 1 : 0);
+		}
+		if (pid[i] < 0)
+			break;
+		++launched;
+	}
+	close(syncfd[0]);
+	int failed = launched != PROCESSES ||
+		     write(syncfd[1], release, sizeof(release)) != sizeof(release);
+
+	close(syncfd[1]);
+	for (i = 0; i < launched; ++i) {
+		int status;
+
+		if (waitpid(pid[i], &status, 0) != pid[i] ||
+		    !WIFEXITED(status) || WEXITSTATUS(status))
+			failed = 1;
+	}
+	if (failed || swapoff("/dev/zram0"))
+		goto out;
+	active = 0;
+	if (pressure_stats(&after_vm, &after_dev) || after_vm <= before_vm ||
+	    after_dev <= before_dev ||
+	    after_dev - before_dev != (after_vm - before_vm) * (PAGE / 512) ||
+	    trace_evidence(1, "pressure", after_vm - before_vm, require_full))
+		goto out;
+	printf("CHARON_M02_PRESSURE_PASS workers=%u pages=%lu sectors=%lu exact=1\n",
+	       PROCESSES, after_vm - before_vm, after_dev - before_dev);
+	ret = 0;
+out:
+	if (active && swapoff("/dev/zram0"))
+		return -1;
+	if (put("/sys/block/zram0/reset", "1\n"))
+		ret = -1;
+	return ret;
 }
 
 int main(void)
 {
 	char boot[4096];
 	FILE *cmdline;
-	int enabled, con;
+	int enabled, con, require_full;
 
 	if (getpid() != 1)
 		return 77;
@@ -339,6 +454,7 @@ int main(void)
 	}
 	fclose(cmdline);
 	enabled = strstr(boot, " charon.kcompressd_fixture=1 ") != NULL;
+	require_full = strstr(boot, " charon_pressure_full=1 ") != NULL;
 	if (mount("cgroup2", CGROUP, "cgroup2", 0, NULL) ||
 	    put(CGROUP "/cgroup.subtree_control", "+memory\n") ||
 	    mkdir(GROUP, 0700) || put(GROUP "/cgroup.procs", "1\n") ||
@@ -349,9 +465,10 @@ int main(void)
 		"workqueue == \"charon-compress/0\" || workqueue == \"charon-compress/1\"\n") ||
 	    put(TRACE QUEUE "enable", "1\n") ||
 	    put(TRACE EXEC_END "enable", "1\n") ||
+	    put(TRACE FULL "enable", "1\n") ||
 	    put(TRACE "tracing_on", "1\n") ||
-	    cycle(1) || cycle(2) || trace_evidence(enabled, "start") ||
-	    (enabled && hotplug_cycles()) ||
+	    cycle(1) || cycle(2) || trace_evidence(enabled, "start", 0, 0) ||
+	    (enabled && pressure_cycle(require_full)) ||
 	    put(CGROUP "/cgroup.procs", "1\n") || rmdir(GROUP))
 		goto fail;
 	puts("CHARON_M02_GUEST_PASS");
