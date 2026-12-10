@@ -30,8 +30,8 @@ if re.search(r"CHARON_M02_GUEST_FAIL|WARNING:|BUG:|Oops:|possible circular locki
     raise SystemExit("fixture or kernel diagnostic")
 if log.count("CHARON_M02_GUEST_PASS") != 1 or log.count("reboot: Power down") != 1:
     raise SystemExit("missing clean shutdown")
-cycles = re.findall(r"^CHARON_M02_SWAP_PASS cycle=(\d+) fault_pages=(\d+) swapoff_pages=(\d+) exact=1\r?$", log, re.M)
-if [int(c) for c, _, _ in cycles] != [1, 2] or any(min(int(f), int(s)) < 32 for _, f, s in cycles):
+cycles = re.findall(r"^CHARON_M02_SWAP_PASS cycle=(\d+) fault_pages=(\d+) swapoff_pages=(\d+) exact=1 read_sectors=(\d+)\r?$", log, re.M)
+if [int(c) for c, _, _, _ in cycles] != [1, 2] or any(min(int(f), int(s)) < 32 or int(r) <= 0 for _, f, s, r in cycles):
     raise SystemExit("missing byte-exact real swap/swapon/swapoff cycle")
 rows = re.findall(r"^CHARON_M02_TRACE_PASS enabled=([01]) lane0=(\d+) lane1=(\d+) completed=(\d+)\r?$", log, re.M)
 if len(rows) != 1:
