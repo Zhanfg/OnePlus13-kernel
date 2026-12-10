@@ -113,6 +113,9 @@ if log.count("CHARON_PACKED_BATCH_READ_PASS pages=2 backing_reads=1 exact_readba
     raise SystemExit("missing one-bio packed pair batch read and final release evidence")
 if log.count("CHARON_PACKED_BATCH_CONTROLS_PASS mixed_fallback=1 corrupted_batch=1 recovered_batch=1") != 1:
     raise SystemExit("missing exact mixed fallback and batch corruption recovery evidence")
+hotplug = re.findall(r"^CHARON_PACKED_HOTPLUG_PASS offline_pairs=(\d+) online_pairs=(\d+) restored=1 exact_readback=1\s*$", log, re.M)
+if len(hotplug) != 1 or any(not 4 <= int(n) <= 4096 for n in hotplug[0]):
+    raise SystemExit("missing positive exact reads while CPU1 was offline and after recovery")
 bench = re.findall(
     r"^CHARON_PACKED_COMPARE_PASS mode=(single|packed) pairs=128 writes_per_pair=([12]) reads_per_pair=2 "
     r"write_p50_ns=(\d+) write_p95_ns=(\d+) write_p99_ns=(\d+) "
