@@ -1,0 +1,12 @@
+# Preview 01 optional module CRC trace
+
+After the artifact audit, use only the ten exact modules from the **same** verified 4K CI archive. Before extracting, verify the outer SHA and run `audit-preview01-oem.py`: it can report additions, which must not be waived merely because this second tool exists.
+
+```sh
+python3 scripts/trace-preview01-export-consumers.py \
+  --baseline Verified-ColorOS16/Module.symvers --candidate Verified-Candidate/Module.symvers \
+  --module-dir Verified-Inputs/modules --inventory Verified-Inputs/optional-module-inventory.json \
+  --lock Verified-Inputs/preview-source-lock.json > optional-export-trace.json
+```
+
+The kmod `--show-modversions` and `--show-exports` query modes parse file bytes and never load modules ([kmod source](https://kernel.googlesource.com/pub/scm/utils/kernel/kmod/kmod/+/200c7b32f3442f769f1dcd67f8a9cf549e206214/tools/modprobe.c)). CRCs are compared without treating zero, ambiguous providers or unresolved symbols as matches. The report labels which new vmlinux exports have exact optional consumers and preserves all unexplained additions; exit 1 means the trace is incomplete, not that a vulnerability or boot failure has been proven. No changes to any CRCs, allowlists, system_dlkm content, security checks or tests are made here. This does not prove module load, namespaces/GPL policy, signature trust, runtime behavior, or exact target ColorOS 17 ABI.
