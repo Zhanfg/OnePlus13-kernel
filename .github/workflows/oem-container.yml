@@ -940,6 +940,7 @@ jobs:
       - name: Build default-off kernel and Common modules
         run: bash scripts/build-fast-118.sh
       - name: Compare full link exports and module inventories
+        shell: bash
         run: python3 scripts/check-memory-default-off.py linked memory-reference evidence | tee evidence/memory-default-off-comparison.json
       - uses: actions/upload-artifact@v4
         if: always()
