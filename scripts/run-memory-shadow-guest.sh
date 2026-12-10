@@ -107,6 +107,16 @@ if log.count("CHARON_PACKED_BIO_ERROR_PASS consumed=1 reserved_blocks=0 exact_re
     raise SystemExit("missing scoped block-layer write failure, rollback and retry evidence")
 if log.count("CHARON_PACKED_PEER_PASS exact_reads=64 physical_writes=1 retained_and_freed=1") != 1:
     raise SystemExit("missing exact peer reads and shared lifetime evidence")
+bench = re.findall(
+    r"^CHARON_PACKED_COMPARE_PASS mode=(single|packed) pairs=128 writes_per_pair=([12]) reads_per_pair=2 "
+    r"write_p50_ns=(\d+) write_p95_ns=(\d+) write_p99_ns=(\d+) "
+    r"read_p50_ns=(\d+) read_p95_ns=(\d+) read_p99_ns=(\d+)\s*$", log, re.M)
+if [(row[0], row[1]) for row in bench] != [("single", "2"), ("packed", "1")]:
+    raise SystemExit("missing matched packed versus single writeback I/O evidence")
+for mode, _, *times in bench:
+    a, b, c, d, e, f = map(int, times)
+    if not (0 < a <= b <= c and 0 < d <= e <= f):
+        raise SystemExit("unordered or invalid latency percentiles: " + mode)
 if log.count("CHARON_SWAP_OWNER_TAGS_PASS sampled=1 root_excluded=1 retired_excluded=1") != 1:
     raise SystemExit("missing swap slot tag observation or negative controls")
 if log.count("CHARON_COMPRESSED_WRITEBACK_PASS frame=ZWC1") != 1:
