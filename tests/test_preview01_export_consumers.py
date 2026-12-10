@@ -1,4 +1,5 @@
 import runpy
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -58,3 +59,29 @@ class TestStockPairTrace(unittest.TestCase):
         r["added_export_trace"].pop(self.I)
         with self.assertRaisesRegex(ValueError,"exact distinct new"):
             M["explain_stock_pair"](r,linked,stock,{})
+
+class TestKmodExportIntake(unittest.TestCase):
+    def invoke(self, flag, sections=b"", err=b"", flags=1, section_error=b""):
+        calls=[]
+        def run(args, **kw):
+            calls.append(args[0])
+            if args[0]=="modprobe":
+                return subprocess.CompletedProcess(args,flags,b"",err)
+            return subprocess.CompletedProcess(args,0,sections,section_error)
+        return M["query_kmod"](flag,Path("m.ko"),run),calls
+
+    def test_exportless_regular_module(self):
+        elf=b" [37] .symtab TXT\n [38] .strtab TXT\n [39] __versions TXT\n"
+        data,calls=self.invoke("--show-exports",elf,err=b"modprobe: sample: No data available")
+        self.assertEqual((data,calls),(b"",["modprobe","readelf"]))
+
+    def test_missing_export_data_is_not_blanket_success(self):
+        elf=b" [37] .symtab TXT\n [38] .strtab TXT\n [39] __versions TXT\n"
+        for flag,extra,err in (("--show-exports",b" [1] __ksymtab_gpl TXT\n",b": No data available"),
+                               ("--show-exports",b" [1] ___kcrctab_gpl+f TXT\n",b": No data available"),
+                               ("--show-modversions",b"",b": No data available"),
+                               ("--show-exports",b"",b": Permission denied")):
+            with self.subTest(flag=flag,extra=extra,err=err), self.assertRaises(subprocess.CalledProcessError):
+                self.invoke(flag,elf+extra,err=err)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.invoke("--show-exports",elf,err=b": No data available",section_error=b"bad section")

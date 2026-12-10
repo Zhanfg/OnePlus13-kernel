@@ -34,3 +34,12 @@ Preview 01 rows against 11,667 hook-candidate rows: zero existing rows
 changed and both new rows traced as above. That replay did not use the
 ten real optional modules. Their original 27 added exports still require
 actual same-run module bytes and consumer attribution.
+
+On the completed [48657253219 candidate](https://github.com/Zhanfg/OnePlus13-kernel/actions/runs/48657253219),
+kmod correctly reported ENODATA for eight signed consumer-only modules.
+Only this specific no-data result is accepted, and only after a separate
+ELF section check confirms an ordinary symbol/version table and no kernel
+export/CRC tables. A real kmod error or inconsistency in ELF metadata still
+fails the trace. The eight host tests and the independent actual artifact
+scan found 27 exact optional-consumer attributions, the exact .202
+tracepoint and its generated companion, with no unresolved module imports.

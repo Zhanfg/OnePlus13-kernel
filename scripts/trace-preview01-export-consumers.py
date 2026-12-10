@@ -5,6 +5,8 @@ from collections import defaultdict
 import hashlib
 import importlib.util
 import json
+import os
+import re
 from pathlib import Path
 import subprocess
 
@@ -16,6 +18,27 @@ def load_sibling(name, file):
 
 audit=load_sibling("oem_audit","audit-preview01-oem.py")
 imports=load_sibling("modver_audit","audit-module-imports.py")
+
+def query_kmod(flag, path, run=subprocess.run):
+    filename = str(path.resolve())
+    env = {**os.environ, "LC_ALL": "C"}
+    result = run(["modprobe", flag, filename], capture_output=True, timeout=15, env=env)
+    if result.returncode == 0:
+        return result.stdout
+    # kmod reports ENODATA for a perfectly valid consumer-only object. Accept
+    # it only when independently parsed ELF metadata confirms no export table.
+    if (flag == "--show-exports" and result.returncode == 1 and not result.stdout
+            and result.stderr.strip().endswith(b": No data available")):
+        sections = run(["readelf", "--section-headers", "--wide", filename],
+                       check=True, capture_output=True, timeout=15, env=env)
+        names = set(re.findall(rb"(?m)^\s*\[\s*[0-9]+\]\s+(\S+)\s+", sections.stdout))
+        prefixes = (b"__ksymtab", b"___ksymtab", b"__kcrctab", b"___kcrctab",
+                    b".rela___ksymtab", b".rel___ksymtab")
+        if not sections.stderr and {b".symtab", b".strtab", b"__versions"} <= names and not any(
+                n.startswith(prefixes) for n in names):
+            return b""
+    result.check_returncode()
+
 
 def scan(module_dir, inventory, invoke):
     result={}
@@ -115,10 +138,7 @@ def main():
         required=spec["required_new_modules"]
         if {Path(x).name for x in required}!=inventory.keys() or len(required)!=len(inventory):
             raise ValueError("staged inventory does not match required source lock")
-        def invoke(flag,path):
-            return subprocess.run(["modprobe",flag,str(path.resolve())],check=True,
-                                  capture_output=True,timeout=15).stdout
-        modules=scan(a.module_dir,inventory,invoke)
+        modules=scan(a.module_dir,inventory,query_kmod)
         before=audit.kmi.parse_symvers(a.baseline.read_bytes())
         after=audit.kmi.parse_symvers(a.candidate.read_bytes())
         result=trace(before,after,modules)
