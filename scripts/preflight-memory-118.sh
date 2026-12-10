@@ -44,7 +44,11 @@ cp out/defconfig "$e/canonical.defconfig"
 cp out/defconfig "$e/roundtrip.config"
 km KCONFIG_CONFIG="$e/roundtrip.config" olddefconfig
 python3 "$root/preflight/runner.py" --report "$e/config.json" config --final "$e/final.config" --roundtrip "$e/roundtrip.config"
-set -- drivers/block/zram/zram_drv.o drivers/block/zram/charon_sddc_record.o drivers/block/zram/charon_sddc_lz4kd.o
+cc -std=c17 -O2 -Wall -Wextra -Werror -Idrivers/block/zram \
+ drivers/block/zram/charon_sddc_delta.c \
+ Documentation/charon/memory/tests/sddc-sparse-workspace.c -o "$w/sddc-sparse-host"
+"$w/sddc-sparse-host"
+set -- drivers/block/zram/charon_sddc_delta.o drivers/block/zram/zram_drv.o drivers/block/zram/charon_sddc_record.o drivers/block/zram/charon_sddc_lz4kd.o
 km -j2 "$@" 2>&1 | tee "$e/targeted-build.log"
 for obj; do test -s "out/$obj"; sha256sum "out/$obj"; done > "$e/object-sha256.txt"
 if [[ "${CHARON_MEMORY_RUNTIME:-0}" == 1 ]]; then
