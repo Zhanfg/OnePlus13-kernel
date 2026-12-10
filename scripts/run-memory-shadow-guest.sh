@@ -107,6 +107,8 @@ if log.count("CHARON_PACKED_BIO_ERROR_PASS consumed=1 reserved_blocks=0 exact_re
     raise SystemExit("missing scoped block-layer write failure, rollback and retry evidence")
 if log.count("CHARON_PACKED_PEER_PASS exact_reads=64 physical_writes=1 retained_and_freed=1") != 1:
     raise SystemExit("missing exact peer reads and shared lifetime evidence")
+if log.count("CHARON_PACKED_CORRUPTION_PASS rejected_reads=2 healthy_reads=2 final_release=1") != 1:
+    raise SystemExit("missing corrupted packed frame rejection, recovery and final release evidence")
 bench = re.findall(
     r"^CHARON_PACKED_COMPARE_PASS mode=(single|packed) pairs=128 writes_per_pair=([12]) reads_per_pair=2 "
     r"write_p50_ns=(\d+) write_p95_ns=(\d+) write_p99_ns=(\d+) "
