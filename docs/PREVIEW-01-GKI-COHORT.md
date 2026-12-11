@@ -115,3 +115,37 @@ filename overlaps. The 23 stock GKI imports matched actual `rfkill.ko` or
 paths; the 9 vendor ramdisk instances were not reached from its normal
 load roots. This does not check recovery, runtime mount/init sequence, all
 retained vendor providers, symbol namespaces, or device trust.
+
+## Why the compact dist table cannot attest all GKI module exports
+
+The pinned [OnePlus msm_kernel_la.bzl](https://github.com/OnePlusOSS/android_kernel_oneplus_sm8750/blob/6028f47faddaa27700f8dd3a1d83906ea8f27170/msm_kernel_la.bzl)
+defines the 4K perf base as `//common:kernel_aarch64`. It declares a separate
+`Module.symvers` for the MSM derivative and flattens both targets into one
+distribution with duplicate filenames allowed. It gets the GKI
+`system_dlkm` image from the Common base. The [pinned OEM wrapper](https://github.com/OnePlusOSS/android_kernel_modules_and_devicetree_oneplus_sm8750/blob/d50b305f7da9e14715a25120a4ac7b1a4b8b97c3/kernel_platform/build/android/prepare_vendor.sh)
+copies the flat dist table to the external-module kernel kit.
+
+Run 48677768400 independently showed separate `sun_perf_dist` and
+`sun16k_perf_dist` commands, but its compact artifact retained only one
+flat `Module.symvers`, with 11,667 rows. The remaining gap is therefore
+target-specific link provenance, not an observed CRC mismatch: all 39
+imports found unique matching binary exports and direct depmod edges.
+The log does not prove which target's duplicate symvers file won the
+flat copy, and no surviving target-specific table can be assumed.
+
+If an otherwise needed full OEM run is approved for this candidate line,
+retain the original per-label outputs **before** the flat dist copy:
+4K `//common:kernel_aarch64` and `//msm-kernel:sun_perf` in separate
+directories. Confirm their configured labels using the exact Bazel
+configuration from the 4K invocation, not a recursive glob or a
+16K/same-name substitution. Keep the original bytes, output hashes,
+page size, source/control/tree and Image hash together. Compare the
+independent Common provider rows to the 24 binary export rows without
+rewriting the original flat table. Do not dispatch a duplicate full
+build solely for this table while independent AVB/device stops remain.
+
+The same run also logged missing `msm-kernel/android/gki_system_dlkm_modules`
+reads in legacy wrapper invocations. The normal exact module closure
+was independently measured from the actual cohort; neither the warning
+nor that closure explains all vendor build consequences. Keep the warning
+visible and trace its separate consumer before changing vendor selection.
