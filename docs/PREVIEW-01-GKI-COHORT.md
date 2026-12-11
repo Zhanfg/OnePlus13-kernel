@@ -71,3 +71,24 @@ and records a per-module receipt plus payload-bitflip negative controls.
 The host fixtures use throwaway keys and do not validate the real cohort.
 A pass establishes candidate signature integrity, not the OEM key chain,
 AVB, runtime trust policy, module loading, or readiness to flash.
+
+## Offline module import and provider CRCs
+
+With kmod and readelf installed, run the paired-archive CRC audit:
+
+```sh
+python3 scripts/audit-preview01-gki-imports.py \
+  --bundle raw.zip --evidence evidence.zip \
+  --bundle-sha "$RAW_ZIP_SHA256" --evidence-sha "$EVIDENCE_ZIP_SHA256" \
+  --source "$CUMULATIVE_SOURCE" --control "$CI_CONTROL" > gki-imports.json
+```
+
+For each captured cohort or required optional module, the audit reads
+versioned imports and actual exports from its verified AArch64 ELF bytes.
+It requires a unique exact-named packaged provider and matching CRC for
+linked module exports, not just a matching Module.symvers row. Where a
+consumer has a modules.dep row, it checks reachability to that provider.
+An index unavailable for a consumer is counted separately; the exact
+normal-boot closure gate is still required. Stock vendor modules retained
+outside the supplied artifact, symbol namespace rules and device runtime
+remain separate checks. It does not load modules or authorize flashing.
