@@ -2,6 +2,9 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 profile="${OEM118_PROFILE:-stock}"
+capture_gki="${OEM118_CAPTURE_GKI_COHORT:-0}"
+[[ "$capture_gki" =~ ^[01]$ ]]
+[[ "$capture_gki" == 0 || "$profile" == preview-01 ]]
 case "$profile" in stock|memory-lz4|preview-01) ;; *) exit 2;; esac
 e="$root/evidence"
 mkdir -p "$e" "$root/oki"
@@ -71,6 +74,9 @@ if [[ "$profile" == "preview-01" ]]; then
  (cd "$dist"; find . -type f -name '*.ko' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) > "$e/dist-module-sha256.txt"
  python3 "$root/scripts/collect-preview01-system-dlkm.py" "$dist" "$out" "$lock" "$e/system-dlkm-collection.json"
  cp "$e/system-dlkm-collection.json" "$out/"
+ if [[ "$capture_gki" == 1 ]]; then
+  python3 "$root/scripts/capture-preview01-gki-cohort.py" "$dist" "$out/gki-cohort" "$e/preview-gki-cohort.json"
+ fi
 
  (cd "$out"; find . -type f ! -name SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
 fi

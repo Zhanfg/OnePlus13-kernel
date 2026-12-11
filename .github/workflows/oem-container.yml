@@ -25,6 +25,10 @@ on:
           - memory-lz4
           - preview-01
         default: stock
+      capture_gki_cohort:
+        description: Retain non-installable Preview 01 GKI module cohort and indexes for offline trust audit
+        type: boolean
+        default: false
       cache_probe:
         description: Audit public CCTV18 cache in separate unprivileged job
         type: boolean
@@ -57,6 +61,7 @@ jobs:
     timeout-minutes: 330
     env:
       OEM118_PROFILE: ${{ inputs.profile }}
+      OEM118_CAPTURE_GKI_COHORT: ${{ inputs.capture_gki_cohort && '1' || '0' }}
       CCACHE_DISABLE: "1"
     steps:
       - uses: actions/checkout@v4

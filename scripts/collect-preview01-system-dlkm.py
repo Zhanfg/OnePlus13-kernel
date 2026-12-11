@@ -39,7 +39,7 @@ def run_debugfs(debugfs,image,request,cwd):
 def locate_modules(debugfs,image,temp,wanted):
     stack=[(2,Path("."))]
     visited=set()
-    files={name:[] for name in wanted}
+    files={} if wanted is None else {name:[] for name in wanted}
     entries=0
     while stack:
         inode,parent=stack.pop()
@@ -65,8 +65,11 @@ def locate_modules(debugfs,image,temp,wanted):
             if not 0 < node <= 0xffffffff:
                 raise ValueError("invalid ext4 inode")
             path=parent/name
-            if name in wanted:
-                files[name].append((path,node,mode,int(size) if size else 0))
+            if (wanted is not None and name in wanted) or (
+                    wanted is None and re.fullmatch(
+                        r"[\w.-]+\.ko(?:[.](?:gz|xz|zst))?|modules\.(?:load(?:[.][\w-]+)?|dep|softdep|alias|builtin|options|blocklist)",
+                        name, flags=re.ASCII)):
+                files.setdefault(name, []).append((path,node,mode,int(size) if size else 0))
             if stat.S_ISDIR(mode):
                 stack.append((node,path))
     return files
