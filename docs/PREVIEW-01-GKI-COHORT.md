@@ -51,3 +51,23 @@ name collisions. It recognizes candidate built-ins separately from files.
 This compares offline hard dependencies; it does not verify init order on
 a phone, softdep behavior, runtime dynamic loads, cryptographic trust,
 full ABI, or whether an update is fit to flash.
+
+## Same-run cryptographic module integrity
+
+Run after obtaining both of the original workflow ZIPs:
+
+```sh
+python3 scripts/audit-preview01-gki-cms.py \
+  --bundle raw.zip --evidence evidence.zip \
+  --bundle-sha "$RAW_ZIP_SHA256" --evidence-sha "$EVIDENCE_ZIP_SHA256" \
+  --source "$CUMULATIVE_SOURCE" --control "$CI_CONTROL" > gki-cms.json
+```
+
+Verify each original signed payload, not merely the presence of a trailer.
+The checker pairs the Image with its same-run inventory, accepts only
+detached single-signer CMS, and uses only the matching certificate found
+in the hash-verified ARM64 Image. It rejects ambiguous certificates
+and records a per-module receipt plus payload-bitflip negative controls.
+The host fixtures use throwaway keys and do not validate the real cohort.
+A pass establishes candidate signature integrity, not the OEM key chain,
+AVB, runtime trust policy, module loading, or readiness to flash.
