@@ -9,7 +9,9 @@ import tempfile
 import zipfile
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"preflight"))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from runner import read_config
+from capture_oem_scoped_symvers import capture
 import runpy
 compare=runpy.run_path(str(Path(__file__).with_name("check-memory-oem-kconfig.py")))["run"]
 parse=runpy.run_path(str(Path(__file__).with_name("compare-kmi-symbols.py")))["parse_symvers"]
@@ -34,26 +36,7 @@ def sha(data):
 
 
 def scope(kernel,e):
-    reports={}
-    for key,label in {"common":"common/kernel_aarch64","msm":"msm-kernel/sun_perf"}.items():
-        paths=sorted(kernel.glob(f"bazel-out/*/bin/{label}/Module.symvers"))
-        need(len(paths)<=32,"too many matching target tables")
-        digest={}
-        for p in paths:
-            if p.is_file():
-                try:
-                    data=read(p)
-                    parse(data)
-                except (ValueError,OSError):
-                    continue
-                digest[sha(data)]=data
-        report=dict(label="//"+label.replace("/",":",1), matching_output_paths=len(paths),
-                    distinct_parseable_tables=len(digest), capture_scope="label-scoped path inventory, no Bazel configuration claim")
-        if len(digest)==1:
-            (h,data),=digest.items()
-            (e/f"{key}-4k.Module.symvers").write_bytes(data)
-            report["retained_sha256"]=h
-        reports[key]=report
+    reports=capture(kernel.parent/"bazel-cache",e,parse)
     (e/"scoped-link-table-inventory.json").write_text(json.dumps(reports,sort_keys=True,indent=2)+"\n")
     return reports
 
