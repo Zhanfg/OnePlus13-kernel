@@ -5,7 +5,7 @@ w="$1"; e="$2"
 mkdir -p "$w" "$e"
 case "${CHARON_BATCH:-stock}" in
  stock) lock="$root/sources/common-118.json";;
- batch01|batch02|batch03|batch04|memory) lock="$root/sources/common-118-$CHARON_BATCH.json";;
+ batch01|batch02|batch03|batch04|memory|memory-oem-candidate) lock="$root/sources/common-118-$CHARON_BATCH.json";;
  *) exit 2;;
 esac
 # Parse immutable metadata; do not source an executable configuration file.

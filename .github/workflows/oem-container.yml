@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, memory-default-off, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, memory-default-off, memory-oem-config, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -959,6 +959,31 @@ jobs:
             evidence/build.log
           retention-days: 14
           if-no-files-found: error
+
+  memory-oem-config:
+    needs: preflight-static
+    if: inputs.mode == 'memory-oem-config'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Kconfig host dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2 bc bison flex libssl-dev libelf-dev unzip gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
+      - name: Validate exact Common config pair with Clang 18
+        run: |
+          python3 scripts/test_memory_oem_kconfig.py -v
+          bash scripts/preflight-memory-oem-config.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: memory-oem-common-kconfig-only
+          path: evidence/
+          retention-days: 7
+          if-no-files-found: warn
 
   config-preflight:
     needs: preflight-static

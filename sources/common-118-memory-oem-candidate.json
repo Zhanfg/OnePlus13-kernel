@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "Zhanfg/Charon",
+    "ref": "integration/memory-preview-02-oem-default-off",
+    "commit": "b8fbf979b7b128513c86a113959be440e10c33d3",
+    "tree": "5fb99fb51a4c9777356d9af8162995b38ef0153d",
+    "oem_ancestor": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
+    "state": "default-off-oem-source-projection-common-config-only",
+    "critical_blobs": {
+      "Makefile": "83447398a568af4872642e5480ab1264ae3b0cc5",
+      "arch/arm64/configs/gki_defconfig": "fed529856316fea7f76b2cc768bb7b039ec36c65",
+      "drivers/block/zram/Kconfig": "175c43d4864da2fba3bee84a9d7215d091365388",
+      "crypto/Kconfig": "1864aab91a7000ce54d4759f8e1ebd5bec6afd4d",
+      "lib/Kconfig": "3f718783d82fb598dd8d3c7fbd09f24e9ec84869",
+      "mm/Kconfig": "7d429db02083a388de278f9a17ca20ae9a025bc5",
+      "mm/vmscan.c": "6dfed9dc10fd7d18cd1079f0b91369fb5d397f06",
+      "mm/page_io.c": "e14cb5750365a8bc893bb666aff1ee84c2ffcb33",
+      "modules.bzl": "d62586398e7f38c4a43192a8d63c718a88ba0757",
+      "android/abi_gki_aarch64_oplus": "001fac9d5dd1e86696f5a3042a00901f772687be",
+      "drivers/md/dm.c": "0b3002e6434b64183931ea4a6b908a6ec96a480c",
+      "drivers/block/zram/zram_drv.c": "3670dbbb16fa33885d8bf572fe29fdd0257c118f"
+    }
+  },
+  "toolchain": {
+    "release": "LLVM-Clang18-r510928",
+    "base_url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928",
+    "assets": {
+      "clang-r510928.zip": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164",
+      "build-tools.zip": "9a1a48cdbaababdfbbec9bee06198c60eb12369188b0f24428fb790c488d00ec"
+    }
+  },
+  "compiler_candidates": {
+    "18": {
+      "release": "LLVM-Clang18-r510928",
+      "asset": "clang-r510928.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang18-r510928/clang-r510928.zip",
+      "sha256": "1221635c13d02c5f0c8abb93f38f5d43f5e2f86906ae2e18894ce63e90264164"
+    },
+    "19": {
+      "release": "LLVM-Clang19-r536225",
+      "asset": "clang-r536225.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang19-r536225/clang-r536225.zip",
+      "sha256": "574ef505fa9222c24bb75a9c6592fd62ca546bd86267f73b5533ec38a239f0ea"
+    },
+    "20": {
+      "release": "LLVM-Clang20-r547379",
+      "asset": "clang-r547379.zip",
+      "url": "https://github.com/cctv18/oneplus_sm8650_toolchain/releases/download/LLVM-Clang20-r547379/clang-r547379.zip",
+      "sha256": "3feb901c74b6e9326dcf9d8d09dd858b075f659d269cfe93acb1a0bf731d6954"
+    }
+  },
+  "baseline": {
+    "repository": "Zhanfg/Charon",
+    "commit": "6f1ecdf646e9e19361ef399fe72b3c6805fea82d",
+    "tree": "60aa6d86011c27e2c96f74ab6fbcf211cdafc620",
+    "critical_blobs": {
+      "Makefile": "83447398a568af4872642e5480ab1264ae3b0cc5",
+      "arch/arm64/configs/gki_defconfig": "fed529856316fea7f76b2cc768bb7b039ec36c65",
+      "drivers/block/zram/Kconfig": "af201392ed52cfd5590474f778c27a155ca5394a",
+      "crypto/Kconfig": "b74df31f5355d09f73ae6b62dbdf5a9f4c62996b",
+      "lib/Kconfig": "43d69669465aff06e4f0993a3ebbe24cfff1015d",
+      "mm/Kconfig": "80808301ecc7135f80609b16851237bd4e55d895",
+      "mm/vmscan.c": "6dfed9dc10fd7d18cd1079f0b91369fb5d397f06",
+      "modules.bzl": "d62586398e7f38c4a43192a8d63c718a88ba0757",
+      "android/abi_gki_aarch64_oplus": "001fac9d5dd1e86696f5a3042a00901f772687be"
+    }
+  }
+}
