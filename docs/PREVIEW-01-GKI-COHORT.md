@@ -29,3 +29,25 @@ run merely because the source SHA matches.
 Six unprivileged ext4 cohort fixtures and the four existing optional
 extraction fixtures passed. Actual cohort completeness and signatures
 remain to be established in CI.
+
+## Offline exact normal-boot closure
+
+Use the original artifact ZIP digests and exact source/control IDs from the
+same workflow run, not from a previous successful compilation:
+
+```sh
+python3 scripts/audit-preview01-gki-cohort.py \
+  --stock portable-abi-evidence.json --bundle raw.zip --evidence evidence.zip \
+  --bundle-sha "$RAW_ZIP_SHA256" --evidence-sha "$EVIDENCE_ZIP_SHA256" \
+  --source "$CUMULATIVE_SOURCE" --control "$CI_CONTROL" > gki-closure.json
+```
+
+The analyzer verifies the archive and Image hashes, source lock,
+same-run inventory, and every member's type/size/SHA-256. It compares the
+78 measured stock normal system_dlkm root names against the candidate's
+actual load/dep indexes. It reports roots never reached by the candidate
+list, missing exact dependency rows/files, cycles, and hyphen/underscore
+name collisions. It recognizes candidate built-ins separately from files.
+This compares offline hard dependencies; it does not verify init order on
+a phone, softdep behavior, runtime dynamic loads, cryptographic trust,
+full ABI, or whether an update is fit to flash.
