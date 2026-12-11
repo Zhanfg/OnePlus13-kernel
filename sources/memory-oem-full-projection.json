@@ -1,0 +1,374 @@
+{
+  "candidate_branch": "integration/memory-preview-02-oem-default-off",
+  "candidate_commit": "b8fbf979b7b128513c86a113959be440e10c33d3",
+  "candidate_tree": "5fb99fb51a4c9777356d9af8162995b38ef0153d",
+  "excluded_config_path": "arch/arm64/configs/gki_defconfig",
+  "flashable": false,
+  "full_oem_compiled": false,
+  "group_counts": {
+    "added": 45,
+    "modified": 13
+  },
+  "immutable_source_changes": [
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/CRYSTAL-REFERENCE.md",
+      "sha": "a37371d1332ef10f6cd2d464345da9affd2e7c48",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/KCOMPRESSD-118-CONTRACT.md",
+      "sha": "3013e1bee116d884c31d5ba70bf64853bb14ee64",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/M04H-SHADOW.md",
+      "sha": "2d0737c27ae194d2d9b44b067693ddac9811cf30",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/PORTING.md",
+      "sha": "f486652d993b140697604fe50c90a2ce888d003d",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/PREVIEW-02.md",
+      "sha": "73e7df146099506f47b0a4c201136f9c957b24ca",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/README.md",
+      "sha": "28e1a3cecc1e1bc61910db91794266b3a363900f",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/patch-audit.json",
+      "sha": "9d5a4a45c8d6d7b271a575ee0d8a0e06a5b8772e",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/sources.json",
+      "sha": "a52633ad06f3a85859477c11058cde2f2cccedbe",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/tests/sddc-sparse-workspace.c",
+      "sha": "b408bbd95a9a774075b3954ae6cacc1f31b38ef6",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/tests/zram-shadow-smoke.c",
+      "sha": "3fa01fb26034293569b7cd780dc56bc8e13947dc",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/upstream/ack-compressed-writeback.patch",
+      "sha": "a69c432886b2f52944db4e9814f9e1620a4f9ce8",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/upstream/ack-writeback-compressed-control.patch",
+      "sha": "0de0eeaabd959ad0e018966e6b74876130a9672a",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/upstream/kcompressd-6.12-reference.patch",
+      "sha": "74b3ba097b86a90f2b0ed179eed0a910f1e45ffe",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/upstream/le9uo-6.15-reference.patch",
+      "sha": "4bbd15098d6e13a50773fc561f48fc81541af732",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "Documentation/charon/memory/upstream/uksm-6.6-reference.patch",
+      "sha": "0ba7862589a46401f8bf0994bc835818e1b6956e",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "crypto/Kconfig",
+      "sha": "1864aab91a7000ce54d4759f8e1ebd5bec6afd4d",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "crypto/Makefile",
+      "sha": "7829045340540e99c28b559e5034e40781b07f00",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "crypto/lz4kd.c",
+      "sha": "4e4d385384a7148bd8f25d6ddb290e887974c695",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "crypto/zstd-page.c",
+      "sha": "e15723acebadd91ca331b4a2d66f1d591834c5ca",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/Kconfig",
+      "sha": "175c43d4864da2fba3bee84a9d7215d091365388",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/Makefile",
+      "sha": "338636f20c9a89aea85efd566393ec0f2cf44139",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_delta.c",
+      "sha": "220431292004ed8c099df269e26dffd939ce0679",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_delta.h",
+      "sha": "5688d939b87cadb372a79f435fb30dec5b64863c",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_lz4kd.c",
+      "sha": "3c5ded9bb56b419552a3450b7253540030b83432",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_lz4kd.h",
+      "sha": "944fe963ae630a35a0ec3a220f9f71a9dd85fa6d",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_observer.c",
+      "sha": "6e7de8bb21115353812d37e4edbbb8602f52ff58",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_observer.h",
+      "sha": "c46bbd8532e6b940552e6b62f8a2c02de70e6d94",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_pool.c",
+      "sha": "91c7b1b324f7d9f258a9357009b715a07a36113d",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_pool.h",
+      "sha": "250ff73e6e56d59a62aecda822ed6b96c441159a",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_pool_test.c",
+      "sha": "be62d6990115b64be83d5b3e6fa290f20df89374",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_record.c",
+      "sha": "8e63b7c85e2a187e76e547993ad08cb15b174df9",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_record.h",
+      "sha": "2c1aaa0e855a2b9fef6051eabcf4ba6e0adc1514",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_record_test.c",
+      "sha": "6a06bdcb9d45b2000cfefdfc94325660bab9d85c",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_signature.c",
+      "sha": "82d4280334dfcf4aac433dcb54eeaa22e1c1b3bc",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_sddc_signature.h",
+      "sha": "bcb84191d9ccc56b875dd1d56d522034215806ff",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_wb_frame.h",
+      "sha": "5856ffa205bc4587aeadfaa15b9fbd9338e2c073",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/charon_wb_pack.h",
+      "sha": "08208b49ae691a1f34242b9cf8b4e2c03addd615",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/zcomp.c",
+      "sha": "942fc6f3d5dc80c6f8c3e62c6ddea5b1c413b040",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/zram_drv.c",
+      "sha": "3670dbbb16fa33885d8bf572fe29fdd0257c118f",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/block/zram/zram_drv.h",
+      "sha": "0f3cf645edb57141793113310e8770b07b805bb4",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "drivers/md/dm.c",
+      "sha": "0b3002e6434b64183931ea4a6b908a6ec96a480c",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "include/linux/charon_swap_owner.h",
+      "sha": "215ebae2410d9d39e55fa9f16bff4ca23fc9d19e",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "include/linux/device-mapper.h",
+      "sha": "417bd0b927a2211b2fee56b33aef75775e151863",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "include/linux/lz4kd.h",
+      "sha": "cef922d1e1d4f600f1a2aa1e1a0604955e90d873",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "include/trace/events/charon_kcompressd.h",
+      "sha": "675f6398f7c33b7d6238ffd035513c173fac332f",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/Kconfig",
+      "sha": "3f718783d82fb598dd8d3c7fbd09f24e9ec84869",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/Makefile",
+      "sha": "ea6d81b4217d095cbcffb8cd8cb521b8f2e5490b",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/lz4kd/Makefile",
+      "sha": "b8cdaf2530e2477f478a6671c595837a2ec78b86",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/lz4kd/lz4kd_decode.c",
+      "sha": "e3829eaa604982418659021710d6876b70148a30",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/lz4kd/lz4kd_encode.c",
+      "sha": "37ca9243ef042bd4d9566cb2d9bf29129fb1ff81",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/lz4kd/lz4kd_encode_private.h",
+      "sha": "becb1beeb9d0f6bdbe57dc070068b47020c320f3",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "lib/lz4kd/lz4kd_private.h",
+      "sha": "63b62f044ba14d0f6a97ed094022ce21565a26aa",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "mm/Kconfig",
+      "sha": "7d429db02083a388de278f9a17ca20ae9a025bc5",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "mm/page_io.c",
+      "sha": "e14cb5750365a8bc893bb666aff1ee84c2ffcb33",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "tools/testing/charon/memory/reference_store.py",
+      "sha": "2dd4933a2000ad0f259b8a07fd6f4c54315100b3",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "tools/testing/charon/memory/test_reference_store.py",
+      "sha": "87341c1a329d6b8980e878480291e8556995c7c0",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "tools/testing/charon/memory/test_sddc_delta.c",
+      "sha": "36fd678d1e058454eeb0e5fb5214f25fd26fbea5",
+      "type": "blob"
+    },
+    {
+      "mode": "100644",
+      "path": "tools/testing/charon/memory/test_sddc_signature.c",
+      "sha": "60f3e7a6a737efdf292f6a8b71dd067a380ff5fd",
+      "type": "blob"
+    }
+  ],
+  "memory_config_blob": "021d51482965c5e61e4f8e110bffe58729a818d7",
+  "retained_config_blob": "fed529856316fea7f76b2cc768bb7b039ec36c65",
+  "scope_verified": true,
+  "source": {
+    "memory_candidate": "5942ef2287e983137d97db5b575dea36ca5608f7",
+    "memory_parent": "ab4df8735cbb11cb72044bc48949f349ca04c8d1",
+    "memory_tree": "05076df625163c7f051673c676cee44b41b907c1",
+    "oem_parent": "6f1ecdf646e9e19361ef399fe72b3c6805fea82d",
+    "oem_tree": "60aa6d86011c27e2c96f74ab6fbcf211cdafc620"
+  },
+  "target_abi_verified": false,
+  "unresolved_source_conflicts": []
+}

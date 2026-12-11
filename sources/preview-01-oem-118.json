@@ -1,0 +1,86 @@
+{
+  "source": {
+    "sha": "6f1ecdf646e9e19361ef399fe72b3c6805fea82d",
+    "tree": "60aa6d86011c27e2c96f74ab6fbcf211cdafc620",
+    "ref": "fix/preview01-pjz110-202-zone-watermark"
+  },
+  "stock": "e1b346b6b4f4096eb342ae3684838a942fd6f6c4",
+  "compiler": {
+    "version": 180000,
+    "revision": "r510928",
+    "llvm_project": "477610d4d0d988e69dbc3fae4fe86bff3f07f2b5",
+    "prebuilt_project": "b099698c583b8361ca771f3cc8d6af6f729f39b3"
+  },
+  "added_defconfig": [
+    "CONFIG_TCP_CONG_BRUTAL=m",
+    "CONFIG_NETFILTER_XT_SET=m",
+    "CONFIG_IP_SET=m",
+    "CONFIG_IP_SET_HASH_IP=m",
+    "CONFIG_IP_SET_HASH_NET=m",
+    "CONFIG_IP6_NF_NAT=m",
+    "CONFIG_NET_SCH_CAKE=m",
+    "CONFIG_NET_SCH_PIE=m",
+    "CONFIG_NET_SCH_FQ_PIE=m",
+    "CONFIG_ZRAM_DEF_COMP_LZ4=y",
+    "CONFIG_NTFS3_FS=m",
+    "CONFIG_NTFS3_LZX_XPRESS=y",
+    "CONFIG_NTFS3_FS_POSIX_ACL=y",
+    "CONFIG_TMPFS_POSIX_ACL=y"
+  ],
+  "required_new_modules": [
+    "fs/ntfs3/ntfs3.ko",
+    "net/ipv4/tcp_brutal.ko",
+    "net/ipv6/netfilter/ip6table_nat.ko",
+    "net/netfilter/ipset/ip_set.ko",
+    "net/netfilter/ipset/ip_set_hash_ip.ko",
+    "net/netfilter/ipset/ip_set_hash_net.ko",
+    "net/netfilter/xt_set.ko",
+    "net/sched/sch_cake.ko",
+    "net/sched/sch_fq_pie.ko",
+    "net/sched/sch_pie.ko"
+  ],
+  "overlay": {
+    "arch/arm64/configs/gki_defconfig": {
+      "before": "9d7fc2a7515e8849bce3fb0e66cae98c2a2d6397",
+      "after": "fed529856316fea7f76b2cc768bb7b039ec36c65"
+    },
+    "modules.bzl": {
+      "before": "e6d7523a9c846307007169ef1cbc2ac49f6603d3",
+      "after": "d62586398e7f38c4a43192a8d63c718a88ba0757"
+    },
+    "net/ipv4/Kconfig": {
+      "before": "2dfb12230f08943e52c39e36e22616db794cd1f7",
+      "after": "812e2d5d1fbd0c59b383811dcdb4a96a78c31943"
+    },
+    "net/ipv4/Makefile": {
+      "before": "b18ba8ef93ad2b6c292c2bdf0c47ac22bc74127a",
+      "after": "64e7f6e298a1161c7b6ee5e434855a7c9d01617f"
+    },
+    "net/ipv4/tcp_brutal.c": {
+      "before": null,
+      "after": "07053855101019ad61bfb7ad953bfecba2cb1832"
+    },
+    "drivers/android/vendor_hooks.c": {
+      "before": "2d64b03a1bec172714d084a28024a22eca832a1f",
+      "after": "bd33a26ec6bae5ece0a1ea0b7ee5f6c3200e91cd"
+    },
+    "include/trace/hooks/vmscan.h": {
+      "before": "3ca2201850ae6eb696ccb3cba4ecd6967b532788",
+      "after": "5fdc42114f4d176d68500cf08b9034ecf9515488"
+    },
+    "mm/vmscan.c": {
+      "before": "367549bafdf1b0616533c6143eb65c69403c8ec2",
+      "after": "6dfed9dc10fd7d18cd1079f0b91369fb5d397f06"
+    },
+    "android/abi_gki_aarch64_oplus": {
+      "before": "63af968790ce4913be329d169f3a383b0ffd6afe",
+      "after": "001fac9d5dd1e86696f5a3042a00901f772687be"
+    }
+  },
+  "required_stock_export": {
+    "symbol": "__tracepoint_android_vh_mm_get_zone_mark",
+    "crc": "0xb74f2db0",
+    "provider": "vmlinux",
+    "kind": "EXPORT_SYMBOL_GPL"
+  }
+}

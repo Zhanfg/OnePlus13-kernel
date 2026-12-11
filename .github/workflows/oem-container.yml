@@ -6,7 +6,7 @@ on:
       mode:
         description: Build lane
         type: choice
-        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, memory-default-off, memory-oem-config, preflight]
+        options: [fast, debug, full, cache-lab, compiler-lab, pgo-lab, pgo-replay-18, pgo20-lab, abi-lab, cake-lab, pie-lab, tmpfs-acl-lab, batch-lab, batch04-lab, memory-default-off, memory-oem-config, memory-oem-full, preflight]
         default: fast
       targeted_preflight:
         description: Compile selected objects during configuration-only preflight
@@ -55,12 +55,16 @@ jobs:
           if-no-files-found: warn
   build:
     needs: preflight-static
-    if: inputs.mode == 'full'
+    if: inputs.mode == 'full' || (inputs.mode == 'memory-oem-full' && inputs.profile == 'stock')
     runs-on: ubuntu-24.04
     timeout-minutes: 330
+    permissions:
+      contents: read
+      actions: read
     env:
       OEM118_PROFILE: ${{ inputs.profile }}
       CCACHE_DISABLE: "1"
+      OEM118_MEMORY_OEM_FULL: ${{ inputs.mode == 'memory-oem-full' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,6 +82,14 @@ jobs:
           git config --global user.name 'Charon CI'
           git config --global user.email 'charon-ci@users.noreply.github.com'
           df -h | tee evidence/runner-disk.txt
+      - name: Verify exact previously successful .202 baseline bytes
+        if: inputs.mode == 'memory-oem-full'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/test_memory_oem_full.py -v
+          gh api repos/Zhanfg/OnePlus13-kernel/actions/artifacts/16477847288/zip > memory-basis.zip
+          printf '%s  %s\n' 4417fb56ffec90593b653f63a574dccaae313613f259a0ce59600cfebd55a9a8 memory-basis.zip | sha256sum -c
       - name: Pinned OEM build
         run: python3 scripts/disk-guard-118.py --evidence evidence -- bash scripts/build-oem-118.sh
       - name: Collect full-build diagnostics
@@ -90,6 +102,13 @@ jobs:
           path: evidence/
           if-no-files-found: warn
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success() && inputs.mode == 'memory-oem-full'
+        with:
+          name: charon66-memory-preview02-NOT-FLASHABLE
+          path: memory-oem-offline/
+          if-no-files-found: error
+          retention-days: 7
   cache-probe:
     needs: preflight-static
     if: inputs.cache_probe
