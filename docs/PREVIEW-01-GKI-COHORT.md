@@ -92,3 +92,26 @@ An index unavailable for a consumer is counted separately; the exact
 normal-boot closure gate is still required. Stock vendor modules retained
 outside the supplied artifact, symbol namespace rules and device runtime
 remain separate checks. It does not load modules or authorize flashing.
+
+## Retained vendor → candidate GKI boundary (.202)
+
+The offline reviewer can replay the precise run 48677768400 without
+fetching the raw archive again. Use the three pinned stock, candidate,
+and closure JSON receipts from the reference vault and the compact ZIP.
+
+```sh
+python3 scripts/audit-preview01-vendor-system-boundary.py \
+  --stock portable-abi-evidence.json --candidate candidate-index.json \
+  --closure closure.json --evidence evidence.zip > boundary.json
+```
+
+It checks exact filenames and CRC/owner matches against actual GKI
+module exports and reports stock normal `vendor_boot`/`vendor_dlkm`
+reachability. Repeated root entries already present in stock are recorded,
+not treated as new candidate filenames or as proof of multiple insertions.
+The run covered all 96 stock GKI basenames with no exact candidate/vendor
+filename overlaps. The 23 stock GKI imports matched actual `rfkill.ko` or
+`libarc4.ko` bytes. All 14 from the static normal `vendor_dlkm` had indexed
+paths; the 9 vendor ramdisk instances were not reached from its normal
+load roots. This does not check recovery, runtime mount/init sequence, all
+retained vendor providers, symbol namespaces, or device trust.
