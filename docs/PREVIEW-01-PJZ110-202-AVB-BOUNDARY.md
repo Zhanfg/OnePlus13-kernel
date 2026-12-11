@@ -41,3 +41,23 @@ python3 scripts/audit-preview01-stock-avb-boundary.py \
 
 A successful exit validates the scope and consistency of already archived
 receipts. It is not approval to flash.
+
+## Verify exact local stock restore material
+
+The read-only Linux host checker extends the
+[Charon-Next boot-family verifier](https://github.com/Zhanfg/Charon-Next/blob/f8bc57b468cf1eb9b50724501b07f5f605252c93/scripts/verify-pjz110-202-stock-recovery.py).
+Use a local directory of unmodified images already extracted from the
+exact PJZ110 .202 CN01 OTA:
+
+```sh
+python3 scripts/verify-pjz110-202-stock-restore.py /path/to/extracted-stock --scope charon66-paired
+python3 scripts/verify-pjz110-202-stock-restore.py /path/to/extracted-stock --scope next-boot-family
+```
+
+The paired profile also checks the stock `system_dlkm.img` and
+`vbmeta.img`, instead of accepting the earlier three boot-family files
+as complete evidence for that proposal. It checks the exact complete
+partition hashes, not just an unpacked filesystem or module list.
+This is a byte check only: it does not advise changing vbmeta, connect
+to a phone, test a live slot or recover a device. Missing or altered
+stock inputs fail, and a byte pass never authorizes installation.
